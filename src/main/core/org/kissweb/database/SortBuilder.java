@@ -69,11 +69,19 @@ import java.util.Set;
 public class SortBuilder {
 
     /**
+     * Creates an empty builder; register keys with {@link #key} and joins with {@link #join}.
+     */
+    public SortBuilder() {
+    }
+
+    /**
      * An SQL sort expression that is rendered for a particular database.
      */
     @FunctionalInterface
     public interface Expr {
         /**
+         * Renders the sort expression for the given database.
+         *
          * @param type the database the SQL will run on
          * @return the SQL expression; it must yield NULL for a blank value
          */
@@ -93,6 +101,8 @@ public class SortBuilder {
         }
 
         /**
+         * Creates a sort request.
+         *
          * @param key the client-sent key (may be null or blank, in which case it is ignored)
          * @param asc true for ascending, false for descending
          * @return the sort request
@@ -101,12 +111,20 @@ public class SortBuilder {
             return new Sort(key, asc);
         }
 
-        /** @return the key as supplied */
+        /**
+         * Returns the client-sent key.
+         *
+         * @return the key as supplied
+         */
         public String getKey() {
             return key;
         }
 
-        /** @return true if ascending */
+        /**
+         * Returns the sort direction.
+         *
+         * @return true if ascending
+         */
         public boolean isAsc() {
             return asc;
         }
@@ -127,6 +145,8 @@ public class SortBuilder {
         }
 
         /**
+         * Returns the ORDER BY clause.
+         *
          * @return the complete clause, e.g. <code>order by a asc nulls last, b asc</code>, with no
          *         leading or trailing space; empty if there is nothing to sort on (no usable key, no
          *         default, no tiebreak)
@@ -136,6 +156,8 @@ public class SortBuilder {
         }
 
         /**
+         * Returns the needed join clauses as one string.
+         *
          * @return the join clauses needed by the chosen keys, each once, in first-use order, separated by
          *         a single space and followed by a trailing space (empty string if none)
          */
@@ -146,7 +168,11 @@ public class SortBuilder {
             return sb.toString();
         }
 
-        /** @return the join clauses needed, each once, in first-use order */
+        /**
+         * Returns the needed join clauses as a list.
+         *
+         * @return the join clauses needed, each once, in first-use order
+         */
         public List<String> joinList() {
             return joins;
         }
