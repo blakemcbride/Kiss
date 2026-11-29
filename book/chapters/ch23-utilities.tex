@@ -724,6 +724,7 @@ version = 2.0
 \texttt{getInt(section, key)} & Get an integer value. \\
 \texttt{getDouble(section, key)} & Get a double value. \\
 \texttt{getBoolean(section, key)} & Get a boolean value. \\
+\texttt{getDateInt(section, key)} & Get a date as an \texttt{int} (YYYYMMDD). The value may be written as YYYYMMDD, YYYY-MM-DD, MM/DD/YYYY or MM/DD/YY; an invalid date returns 0. \\
 \texttt{getSection(section)} & Get all keys in a section as a map. \\
 \texttt{getSectionNames()} & Get the names of every section in the file. \\
 \texttt{put(section, key, val)} & Set a value. \\
@@ -900,6 +901,44 @@ byte[] prim = ArrayUtils.toPrimitiveByteArray(boxed)
 Byte[] boxed2 = ArrayUtils.toWrapperByteArray(prim)
 \end{lstlisting}
 
+\section{HtmlSanitizer}
+\label{sec:util-htmlsanitizer}
+
+\texttt{HtmlSanitizer}\index{HtmlSanitizer}\index{HTML!sanitizing}\index{XSS} cleans untrusted rich text (for example the output of a rich-text editor) so that it can be shown to other users by assigning it to \texttt{innerHTML}.  It works from an allow-list: the output is rebuilt from the permitted tags, so nothing in the input can add a tag or attribute that is not on the list.
+
+\noindent
+\textbf{Allowed tags:} \texttt{a}, \texttt{b}, \texttt{strong}, \texttt{i}, \texttt{em}, \texttt{u}, \texttt{p}, \texttt{br}, \texttt{ul}, \texttt{ol}, \texttt{li}, \texttt{h1}--\texttt{h4}, \texttt{span}, \texttt{div}, \texttt{blockquote}, \texttt{hr}, \texttt{small}, \texttt{sub}, \texttt{sup}, \texttt{table}, \texttt{thead}, \texttt{tbody}, \texttt{tr}, \texttt{th}, \texttt{td}.  Tag names are normalized to lower case.
+
+\noindent
+\textbf{Rules:}
+\begin{itemize}
+\item All attributes are removed, except \texttt{href} on \texttt{a} and \texttt{colspan}/\texttt{rowspan} (one or two digits) on \texttt{th}/\texttt{td}.
+\item A link keeps its \texttt{href} only if the URL starts with \texttt{http://}, \texttt{https://} or \texttt{mailto:} (case, whitespace and control characters are ignored when checking, so a disguised \texttt{javascript:} URL is refused).  Any other link loses its \texttt{href}.  Surviving links get \texttt{target="\_blank"} and \texttt{rel="noopener noreferrer"}.
+\item \texttt{script}, \texttt{style}, \texttt{iframe}, \texttt{object}, \texttt{embed}, \texttt{form}, \texttt{textarea}, \texttt{select}, \texttt{button}, \texttt{noscript}, \texttt{template}, \texttt{svg} and \texttt{math} are removed together with their content.
+\item Any other tag is removed but its text is kept.
+\item Comments, doctype declarations and processing instructions are removed.
+\item A stray \texttt{<} or \texttt{>} that is not part of an allowed tag is escaped.  Existing entities such as \texttt{\&amp;} are passed through unchanged.
+\end{itemize}
+
+\begin{lstlisting}[style=groovy]
+import org.kissweb.HtmlSanitizer
+
+String raw = '<p onclick="x()">Hi <b>there</b>' +
+    '<script>steal()</script> ' +
+    '<a href="javascript:x()">bad</a> ' +
+    '<a href="https://example.com">good</a></p>'
+
+String html = HtmlSanitizer.clean(raw)
+// <p>Hi <b>there</b> <a>bad</a>
+// <a href="https://example.com" target="_blank"
+//    rel="noopener noreferrer">good</a></p>
+
+String text = HtmlSanitizer.text(raw)   // plain text
+\end{lstlisting}
+
+\noindent
+\texttt{clean(String)} returns \texttt{""} for \texttt{null}.  \texttt{text(String)} cleans first and then returns the visible text only (block ends become line breaks and common entities are decoded); its result is plain text and must not be assigned to \texttt{innerHTML}.  Clean the HTML on the server before it is stored or sent to a browser; do not rely on the editor having done it.
+
 \section{BuildUtils}
 \label{sec:util-buildutils}
 
@@ -976,6 +1015,7 @@ The following table provides a quick-reference guide to all utility classes:
 \texttt{LRUSet} & Thread-safe set with eviction. \\
 \texttt{ThreadLevelCache} & Per-thread key/value storage. \\
 \texttt{ArrayUtils} & Byte array primitive/boxed conversions. \\
+\texttt{HtmlSanitizer} & Allow-list cleaner for untrusted rich-text HTML. \\
 \texttt{BuildUtils} & System command execution. \\
 \texttt{JsonTemplate} & \texttt{\$\{NAME\}} placeholder substitution. \\
 \texttt{GroovyUtils} & Groovy integration helpers. \\

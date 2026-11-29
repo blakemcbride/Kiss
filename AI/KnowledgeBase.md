@@ -688,6 +688,20 @@ expected value. `PasswordHash` uses it internally for hash verification.
 shared `SecureRandom` instance, so new code needing random key material or tokens has one obvious place
 to get it rather than instantiating another `SecureRandom`.
 
+### Sanitizing Untrusted HTML (`org.kissweb.HtmlSanitizer`)
+
+`HtmlSanitizer.clean(String)` is an allow-list HTML cleaner for rich text entered by one user and shown to
+others (`innerHTML`-safe; `null` -> `""`). Output is rebuilt from the allow-list (a, b, strong, i, em, u, p,
+br, ul, ol, li, h1-h4, span, div, blockquote, hr, small, sub, sup, table, thead, tbody, tr, th, td): every
+attribute is dropped except a link's `href` (http, https or mailto only, checked after removing whitespace and
+control characters; the link gets `target="_blank" rel="noopener noreferrer"`) and one/two-digit
+`colspan`/`rowspan` on th/td. script, style, iframe, object, embed, form, textarea, select, button, noscript,
+template, svg and math are dropped with their content; other unknown tags are dropped but their text is
+kept; comments/doctype/processing instructions are dropped; stray `<` and `>` are escaped; entities pass
+through. `HtmlSanitizer.text(String)` returns the visible plain text of the cleaned HTML (not HTML; never for
+`innerHTML`). Use it server-side before storing or sending user-entered HTML; no Kiss front-end counterpart.
+Tests: `HtmlSanitizerTest`. Book: Utility Classes chapter, section HtmlSanitizer.
+
 ### Reading CSV Columns by Header Name (`org.kissweb.DelimitedFileReader`)
 
 After `readHeader()`, fields are read by title (`getString/getInt/getDouble/getDate(name)`). By default titles
