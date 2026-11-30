@@ -8,6 +8,7 @@ import org.apache.logging.log4j.core.config.Configurator;
 import org.kissweb.Cron;
 import org.kissweb.IniFile;
 import org.kissweb.database.Connection;
+import org.kissweb.database.DbConnectionSettings;
 
 import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletOutputStream;
@@ -52,6 +53,8 @@ public class MainServlet extends HttpServlet {
     private static String rootPath;                  // the root of the entire application
     private static boolean underIDE = false;
     private static ComboPooledDataSource cpds;
+    private static String resolvedHost;              // host actually used, for the failure banner
+    private static Integer resolvedPort;             // port actually used, for the failure banner
     private static boolean hasDatabase;              // determined by application.ini
     private static Cron cron;
     private static final Set<String> allowedWithoutAuthentication = new HashSet<>();
@@ -204,6 +207,8 @@ public class MainServlet extends HttpServlet {
             UserCache.setInactiveUserMaxSeconds(userInactiveSeconds);
         if (res == ProcessServlet.ExecutionReturn.Success) {
             hasDatabase = databaseType != null  &&  !databaseType.isEmpty()  &&  databaseName != null  &&  !databaseName.isEmpty();
+            if (!hasDatabase  &&  databaseType != null  &&  databaseType.trim().equalsIgnoreCase("postgresql"))
+                hasDatabase = databaseNameFromPasswordFile();
             if (hasDatabase) {
                 try {
                     makeDatabaseConnection();
@@ -248,8 +253,8 @@ public class MainServlet extends HttpServlet {
      * itself is left running so other applications it hosts are unaffected.
      */
     private static void databaseConnectionFatal(Exception e) {
-        String host = (String) environment.get("DatabaseHost");
-        Integer port = getEnvironmentInt("DatabasePort");
+        String host = resolvedHost != null ? resolvedHost : (String) environment.get("DatabaseHost");
+        Integer port = resolvedPort != null ? resolvedPort : getEnvironmentInt("DatabasePort");
         String msg = "\n" +
                 "**********************************************************************\n" +
                 "*  FATAL: cannot connect to the configured database.\n" +
@@ -439,6 +444,27 @@ public class MainServlet extends HttpServlet {
         return Integer.valueOf(val.trim());
     }
 
+    /**
+     * A PostgreSQL DatabaseType with no DatabaseName: sees whether the PostgreSQL password file supplies the
+     * database.  When it does not, the application runs without a database, as it always has.
+     */
+    private static boolean databaseNameFromPasswordFile() {
+        try {
+            DbConnectionSettings s = DbConnectionSettings.resolve("postgresql",
+                    (String) environment.get("DatabaseHost"),
+                    (String) environment.get("DatabasePort"),
+                    null,
+                    (String) environment.get("DatabaseUser"),
+                    (String) environment.get("DatabasePassword"));
+            if (s.database == null)
+                return false;
+            databaseName = s.database;
+            return true;
+        } catch (SQLException e) {
+            return false;
+        }
+    }
+
     private static void makeDatabaseConnection() throws PropertyVetoException, SQLException, ClassNotFoundException {
         Level level = logger.getLevel();
         Configurator.setLevel(logger, Level.ALL);
@@ -447,10 +473,22 @@ public class MainServlet extends HttpServlet {
             return;
         }
         if (cpds == null) {
-            String host = (String) environment.get("DatabaseHost");
-            Integer port = getEnvironmentInt("DatabasePort");
-            String user = (String) environment.get("DatabaseUser");
-            String password = (String) environment.get("DatabasePassword");
+            // For PostgreSQL, anything application.ini leaves out (and the password) may come from the
+            // PostgreSQL password file (~/.pgpass); every other database type is used exactly as stated.
+            DbConnectionSettings settings = DbConnectionSettings.resolve(
+                    (String) environment.get("DatabaseType"),
+                    (String) environment.get("DatabaseHost"),
+                    (String) environment.get("DatabasePort"),
+                    databaseName,
+                    (String) environment.get("DatabaseUser"),
+                    (String) environment.get("DatabasePassword"));
+            String host = settings.host;
+            Integer port = settings.port;
+            String user = settings.user;
+            if (settings.database != null)
+                databaseName = settings.database;
+            resolvedHost = host;
+            resolvedPort = port;
             if (port == null)
                 logger.info("* * * Attempting to connect to database " + host + ":" + databaseName + ":" + user);
             else
@@ -482,7 +520,7 @@ public class MainServlet extends HttpServlet {
 
             if (connectionType == Connection.ConnectionType.SQLite  &&  databaseName != null  &&  !databaseName.isEmpty() &&  databaseName.charAt(0) != '/')
                 databaseName = applicationPath + databaseName;
-            String cstr = Connection.makeConnectionString(connectionType, host, port, databaseName, user, password);
+            String cstr = Connection.makeConnectionString(connectionType, host, port, databaseName, settings.urlUser(), settings.urlPassword());
             String connectionParameters = (String) environment.get("DatabaseConnectionParameters");
             if (connectionParameters != null)
                 cstr += connectionParameters;

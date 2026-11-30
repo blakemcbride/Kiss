@@ -32,6 +32,20 @@ DatabasePassword = secret
   \item[\texttt{DatabaseConnectionParameters}] Additional JDBC connection string parameters.
 \end{description}
 
+\subsection{The PostgreSQL Password File}
+\label{sec:config-pgpass}
+
+When \texttt{DatabaseType} is PostgreSQL, Kiss also consults the PostgreSQL password file, exactly as \texttt{psql} does.  The file is named by the \texttt{PGPASSFILE} environment variable, else it is \texttt{\textasciitilde/.pgpass} of the user running the application server (\texttt{\%APPDATA\%\textbackslash postgresql\textbackslash pgpass.conf} on Windows).  Each line is \texttt{host:port:database:user:password}; \texttt{\#} starts a comment; any of the first four fields may be \texttt{*}; write a literal \texttt{:} or \texttt{\textbackslash} as \texttt{\textbackslash:} or \texttt{\textbackslash\textbackslash}.  On Unix the file is ignored (with one warning in the log) unless only its owner can access it (\texttt{chmod 0600}).
+
+\begin{itemize}
+  \item A blank or omitted \texttt{DatabaseHost}, \texttt{DatabasePort}, \texttt{DatabaseName} or \texttt{DatabaseUser} is filled in from the file; the host defaults to \texttt{localhost} and the port to 5432.  Values stated in \texttt{application.ini} are never overridden; they select which lines of the file can apply.
+  \item If \texttt{DatabaseHost}, \texttt{DatabasePort}, \texttt{DatabaseName} and \texttt{DatabaseUser} are all stated, the first matching line is used.  Otherwise, if one line fits best (the most non-\texttt{*} fields) it is used; if no line is clearly best, a warning is logged and the file is not used.
+  \item The password of the chosen line wins over \texttt{DatabasePassword}; \texttt{DatabasePassword} is used only when no line supplies a password.  Consequently, a server whose application-server user already has a matching \texttt{\textasciitilde/.pgpass} entry connects with that entry's password instead of the \texttt{application.ini} one.
+  \item A missing database name or user that the file cannot supply is reported as a connection configuration failure at startup.
+\end{itemize}
+
+Other database types never read the file.
+
 \begin{notebox}
 The default \texttt{application.ini} ships configured for SQLite with no authentication, which is convenient for initial development and testing.
 \end{notebox}
