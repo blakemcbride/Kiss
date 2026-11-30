@@ -52,6 +52,7 @@ public final class DbConnectionSettings {
         /** Not supplied by anything. */
         NONE("none");
 
+        /** A short human-readable name of the source, for messages. */
         public final String description;
 
         Source(String description) {
@@ -72,15 +73,21 @@ public final class DbConnectionSettings {
     public final String host;
     /** Null only for a non-PostgreSQL type that states none. */
     public final Integer port;
+    /** The database name. */
     public final String database;
     /** Null only for a non-PostgreSQL type that states none. */
     public final String user;
     /** As stated when it did not come from the password file (so possibly null for a non-PostgreSQL type). */
     public final String password;
+    /** Where the host came from. */
     public final Source hostSource;
+    /** Where the port came from. */
     public final Source portSource;
+    /** Where the database name came from. */
     public final Source databaseSource;
+    /** Where the user came from. */
     public final Source userSource;
+    /** Where the password came from. */
     public final Source passwordSource;
 
     private DbConnectionSettings(String type, String host, Integer port, String database, String user, String password,
