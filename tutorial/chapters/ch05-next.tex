@@ -1,0 +1,26 @@
+\chapter{Where to Go Next}
+\label{ch:next}
+
+You can now run Kiss, find your way around it, and change what the back end does.  The natural next steps, roughly in order:
+
+\begin{description}[style=nextline]
+  \item[Read the sample code] \texttt{services/Crud.groovy} and \texttt{screens/CRUD/} together are a complete screen that lists, adds, changes and deletes records.  Most business screens are variations on it.
+
+  \item[Add a screen of your own] Copy a screen's directory under \texttt{src/main/frontend/screens/}, rename the directory and the two files inside it to the same new name, and it has a URL: a screen at \texttt{screens/Hello/Hello.html} is shown by \texttt{http://localhost:8000/\#/Hello/Hello}.  To give it a button, follow the pattern in \texttt{screens/Framework/Framework.js} and \texttt{routes.js}.
+
+  \item[Use your own database] Edit the \texttt{Database} lines in \texttt{src/main/backend/application.ini} and restart.  Passwords, keys and the addresses of other systems all belong in that file, not in your code.
+
+  \item[Decide who may log in] \texttt{src/main/backend/Login.groovy} is the code that checks a user name and password.  It is yours to change.
+
+  \item[Deploy] \texttt{./bld war} produces a single WAR file holding the whole application, front end and back end, to place in a Tomcat server.
+\end{description}
+
+\section*{Reference Material}
+
+\begin{itemize}
+  \item \textbf{The book}, \emph{Kiss: A Complete Guide to the Web Application Framework}, covers every topic above in depth, along with grids, pop-ups, reports, file handling, scheduled tasks and more.
+  \item \textbf{The manual}, in the \texttt{manual} directory and online, is the shorter reference.
+  \item \textbf{The front-end API} documentation is in \texttt{manual/jsdoc}.
+  \item \textbf{The back-end API} documentation is produced by \texttt{./bld javadoc} and written to \texttt{work/javadoc}.
+  \item \textbf{The project home} is \url{https://github.com/blakemcbride/Kiss}.
+\end{itemize}

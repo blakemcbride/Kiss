@@ -1,0 +1,131 @@
+\chapter{Finding Your Way Around}
+\label{ch:tour}
+
+\section{The Directories}
+
+Almost everything you will touch is under \texttt{src/main}:
+
+\begin{lstlisting}[columns=fixed,basewidth=0.5em]
+Kiss/
+  src/main/
+    backend/            your back-end code
+      services/         your web services
+      application.ini   configuration
+      KissInit.groovy   start-up code
+      Login.groovy      checks a user name and password
+      DB.sqlite         the sample database
+    frontend/           your front-end code
+      screens/          one directory per screen
+      routes.js         which URL shows which screen
+      login.html, login.js
+      kiss/             the Kiss front-end framework
+    core/               the Kiss back-end framework
+    precompiled/        shared Java classes compiled by bld
+  tomcat/logs/          the back-end log
+\end{lstlisting}
+
+\begin{warnbox}
+Leave \texttt{src/main/core/} and \texttt{src/main/frontend/kiss/} alone.  They are the framework itself, and a later Kiss release will replace them.  Your application goes in \texttt{backend/} and in the rest of \texttt{frontend/}.
+\end{warnbox}
+
+\section{What Is Live and What Is Not}
+
+\begin{center}
+\begin{tabular}{P{5cm}P{5cm}}
+\toprule
+\textbf{You change a file in} & \textbf{To see the change} \\
+\midrule
+\texttt{src/main/backend/} & do nothing; the next call uses it \\
+\texttt{src/main/frontend/} & reload the browser page \\
+\texttt{src/main/precompiled/} or \texttt{src/main/core/} & stop, run \texttt{./bld -v develop} again \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{One Screen, End to End}
+\label{sec:tour-endtoend}
+
+The \emph{REST Services} screen shows the whole path from a button to a service and back.  It is made of three files.
+
+\subsection{The HTML}
+
+\texttt{src/main/frontend/screens/RestServices/RestServices.html} lays the screen out.  Kiss supplies its own tags for controls.  The parts that matter here are:
+
+\begin{lstlisting}[style=html]
+<numeric-input id="input-1" decimal-places="0"></numeric-input>
+<numeric-input id="input-2" decimal-places="0"></numeric-input>
+<numeric-input id="input-3" decimal-places="0" disabled></numeric-input>
+
+<push-button id="groovy-button">Call Groovy</push-button>
+\end{lstlisting}
+
+\noindent
+Each control has an \texttt{id}.  That is how the JavaScript finds it.
+
+\subsection{The JavaScript}
+
+\texttt{RestServices.js}, in the same directory, gives the screen its behavior:
+
+\begin{lstlisting}[style=javascript]
+$$('groovy-button').onclick(async function () {
+    $$('input-3').setValue('');
+    let data = {
+        num1: $$('input-1').getValue(),
+        num2: $$('input-2').getValue()
+    };
+    let res = await Server.call('services/MyGroovyService',
+                                'addNumbers', data);
+    if (res._Success) {
+        $$('input-3').setValue(res.num3);
+    }
+});
+\end{lstlisting}
+
+\noindent
+Three things to notice:
+
+\begin{itemize}
+  \item \texttt{\$\$('some-id')} returns the control with that id.  Controls have methods such as \texttt{getValue()}, \texttt{setValue()} and \texttt{onclick()}.
+  \item \texttt{Server.call(service, method, data)} sends \texttt{data} to the back end and waits for the reply.  The service name is the path of the file under \texttt{src/main/backend}, without the extension.
+  \item The reply is an object holding whatever the service put in it, plus \texttt{\_Success}, which is \texttt{true} when the call worked.
+\end{itemize}
+
+\subsection{The Service}
+
+\texttt{src/main/backend/services/MyGroovyService.groovy} is the service that was called:
+
+\begin{lstlisting}[style=groovy]
+package services
+
+import org.kissweb.json.JSONObject
+import org.kissweb.database.Connection
+import org.kissweb.restServer.ProcessServlet
+
+class MyGroovyService {
+
+    void addNumbers(JSONObject injson, JSONObject outjson,
+                    Connection db, ProcessServlet servlet) {
+        Integer num1 = injson.getInt("num1")
+        Integer num2 = injson.getInt("num2")
+        if (num1 == null  ||  num2 == null)
+            outjson.put("num3", 0)
+        else
+            outjson.put("num3", num1 + num2)
+    }
+}
+\end{lstlisting}
+
+\noindent
+That is the entire service.  No other file mentions it.  The file exists in \texttt{services/}, so it can be called.
+
+Every web method has the same four parameters:
+
+\begin{description}[style=nextline]
+  \item[\texttt{injson}] What the browser sent.  The \texttt{num1} the JavaScript put in \texttt{data} is read here with \texttt{injson.getInt("num1")}.
+  \item[\texttt{outjson}] What goes back.  The \texttt{num3} put here is the \texttt{res.num3} the JavaScript reads.
+  \item[\texttt{db}] An open connection to the database.
+  \item[\texttt{servlet}] Details of this particular call, such as who the user is.  You will seldom need it at first.
+\end{description}
+
+\noindent
+A method with these four parameters is callable from the browser.  The user is already known to be logged in by the time it runs.

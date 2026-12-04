@@ -1,0 +1,83 @@
+\chapter{Getting It Running}
+\label{ch:running}
+
+\section{What You Need}
+
+\begin{itemize}
+  \item \textbf{A Java JDK, version 17 or later.}  It must be a JDK, not only a JRE, because Kiss compiles code as it runs.  Check with \texttt{java -version} and \texttt{javac -version}.
+  \item \textbf{An Internet connection} for the first run only.  Kiss downloads the libraries it needs and its web server (Tomcat) the first time, and keeps them.
+  \item \textbf{A web browser.}
+  \item \textbf{A text editor or IDE.}  Any will do.
+\end{itemize}
+
+\noindent
+You do not need Maven, Gradle, Node.js or a separately installed web server or database.  Kiss has its own build program, named \texttt{bld}, and it is part of what you download.
+
+\begin{notebox}[Windows]
+Windows needs a few more things installed than Linux and macOS do.  The \emph{System Setup} chapter of the Kiss manual lists them.
+\end{notebox}
+
+\section{Download}
+
+\begin{lstlisting}[style=shell]
+git clone https://github.com/blakemcbride/Kiss.git
+cd Kiss
+\end{lstlisting}
+
+\section{Start}
+
+\begin{lstlisting}[style=shell]
+./bld -v develop          [Linux, macOS]
+bld -v develop            [Windows]
+\end{lstlisting}
+
+\noindent
+This tutorial writes \texttt{./bld}.  On Windows, leave off the \texttt{./}.
+
+The first run takes a few minutes: it downloads the libraries, installs Tomcat, compiles the framework, and starts two servers.  Later runs start in seconds.  When it is ready it prints:
+
+\begin{lstlisting}
+hit any key to stop tomcat
+\end{lstlisting}
+
+\noindent
+Leave that terminal alone and open a browser at:
+
+\begin{lstlisting}
+http://localhost:8000
+\end{lstlisting}
+
+\noindent
+Log in with user name \texttt{kiss} and password \texttt{password}.
+
+\begin{warnbox}
+Use port 8000, not 8001.  Port 8000 serves the front-end files directly from your source directory, so your changes to screens show up on a browser reload.  Port 8001 is the back end, which the page on port 8000 calls for you.
+\end{warnbox}
+
+\section{Look Around}
+
+The sample application has a column of buttons on the left.  Each loads one screen:
+
+\begin{description}[style=nextline]
+  \item[Controls] Every input control Kiss supplies: text, numbers, dates, drop-downs, check boxes and so on.
+  \item[REST Services] Two numbers and three buttons.  Each button sends the numbers to a web service that adds them --- one written in Groovy, one in Java, one in Lisp.  This is the screen the rest of this tutorial works with.
+  \item[CRUD] A small phone book: a grid of records you can add to, edit and delete, with a report and an export.  It is the best single example of a screen that works with the database.
+  \item[Users] The users who may log in.
+  \item[File Upload] Sending a file from the browser to the server.
+  \item[AI] Talking to a language model.  It needs Ollama installed and can be ignored for now.
+\end{description}
+
+\section{The Log}
+
+When something goes wrong on the back end, the explanation is in the log file \texttt{tomcat/logs/catalina.out}.  On Linux and macOS, open a second terminal in the Kiss directory and run:
+
+\begin{lstlisting}[style=shell]
+./view-log
+\end{lstlisting}
+
+\noindent
+It shows the log and keeps showing new lines as they arrive.  On Windows a log window opens by itself when the back end starts.  Keep the log visible while you work; a compile error in a service you have just edited appears there.
+
+\section{Stop}
+
+Press any key in the terminal where \texttt{bld} is running.

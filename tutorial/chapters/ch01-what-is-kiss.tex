@@ -1,0 +1,46 @@
+\chapter{What Kiss Is}
+\label{ch:what}
+
+\emph{Kiss} is a framework for building web-based business applications.  It supplies both halves of the application --- the part that runs in the browser and the part that runs on the server --- already connected and running.  You start with a small working application and change it into the one you want.
+
+This tutorial is deliberately short.  It gets you oriented, gets the system running on your machine, and shows you how to change a web service.  Everything else is in the full book, \emph{Kiss: A Complete Guide to the Web Application Framework}.
+
+\section{What You Should Already Know}
+
+You need a working knowledge of JavaScript and HTML for the browser side, and of Java for the server side.  The server-side examples are in Groovy, which you can read as Java with less punctuation: semicolons are optional, and so are the parentheses around the arguments of a method call.  If you can read Java you can read everything in this tutorial.
+
+\section{The Three Pieces}
+
+A Kiss application has three pieces:
+
+\begin{description}[style=nextline]
+  \item[The front end] Plain HTML, CSS and JavaScript files that run in the browser.  Each screen is a pair of files, one \texttt{.html} and one \texttt{.js}.  There is no build step for them.
+  \item[The back end] A server that holds your \emph{web services}.  A web service is an ordinary class; each of its methods can be called from the browser.
+  \item[The database] An SQL database.  Kiss supports PostgreSQL, MySQL, SQLite, Microsoft SQL Server and Oracle.  The sample application uses a small SQLite database file that comes with it, so there is nothing to install.
+\end{description}
+
+\noindent
+The front end and back end talk to each other in only one way: the browser sends a block of JSON to a named method of a named service, and the service sends a block of JSON back.  The back end never produces HTML or JavaScript.  The front end decides what the user sees; the back end supplies and stores the data.
+
+\section{The Idea That Matters Most}
+
+You change the application \emph{while it is running}.
+
+Edit a service file and save it.  The next call to that service compiles the new version and runs it.  Edit a screen and save it; reload the browser page and the new screen is there.  You do not stop the server, run a build, or deploy anything.  Services are compiled, not interpreted, so they run at full speed.
+
+Most of your working day with Kiss is therefore spent in two places: an editor and a browser.
+
+\section{What Kiss Does for You}
+
+When the browser calls a service, Kiss does the following before and after your method runs:
+
+\begin{itemize}
+  \item checks that the user is logged in;
+  \item turns the incoming JSON into an object your method can read;
+  \item hands your method an open database connection;
+  \item commits the database changes if your method returns normally, or rolls them back if it throws an exception;
+  \item sends your reply, or an error message, back to the browser.
+\end{itemize}
+
+\noindent
+That leaves your method with one job: read the input, do the work, write the output.

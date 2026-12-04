@@ -1,0 +1,136 @@
+\documentclass[11pt,twoside,openany]{book}
+
+% ---- Encoding and fonts ----
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+
+% ---- Page layout ----
+\usepackage[paperwidth=6.69in,paperheight=9.61in,margin=1in,inner=1.25in,outer=1in]{geometry}
+\emergencystretch=3em
+\sloppy
+
+% ---- Code listings ----
+\usepackage{listings}
+\usepackage{upquote}
+\usepackage{xcolor}
+
+\definecolor{codebg}{HTML}{F5F5F5}
+\definecolor{codeframe}{HTML}{CCCCCC}
+\definecolor{keyword}{HTML}{0000CC}
+\definecolor{string}{HTML}{008800}
+\definecolor{comment}{HTML}{888888}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeframe},
+  keywordstyle=\color{keyword}\bfseries,
+  stringstyle=\color{string},
+  commentstyle=\color{comment}\itshape,
+  showstringspaces=false,
+  breaklines=true,
+  breakatwhitespace=false,
+  breakindent=0pt,
+  columns=flexible,
+  tabsize=4,
+  xleftmargin=2em,
+  framexleftmargin=1.5em,
+  aboveskip=1em,
+  belowskip=1em,
+}
+
+\lstdefinestyle{groovy}{language=Java,morekeywords={def,as,in,trait}}
+\lstdefinestyle{javascript}{language=Java,morekeywords={let,const,async,await,function,undefined}}
+\lstdefinestyle{html}{language=HTML,alsoletter={-},sensitive=false}
+\lstdefinestyle{shell}{language=bash}
+
+% ---- Tables ----
+\usepackage{booktabs}
+\usepackage{array}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% ---- Hyperlinks ----
+\usepackage{hyperref}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  urlcolor=blue!60!black,
+  bookmarksdepth=2,
+}
+
+% ---- Headers and footers ----
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE]{\leftmark}
+\fancyhead[RO]{\rightmark}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ---- Chapter styling ----
+\usepackage{titlesec}
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries}
+  {\chaptertitlename\ \thechapter}{20pt}{\Huge}
+
+\usepackage{enumitem}
+
+% ---- Tip and warning boxes ----
+\usepackage[most]{tcolorbox}
+
+\newtcolorbox{tipbox}[1][Tip]{
+  colback=blue!5,colframe=blue!50!black,
+  fonttitle=\bfseries,title=#1
+}
+
+\newtcolorbox{warnbox}[1][Warning]{
+  colback=red!5,colframe=red!50!black,
+  fonttitle=\bfseries,title=#1
+}
+
+\newtcolorbox{notebox}[1][Note]{
+  colback=yellow!5,colframe=yellow!50!black,
+  fonttitle=\bfseries,title=#1
+}
+
+% ---- Title ----
+\title{
+  \vspace{2cm}
+  {\Huge\bfseries Kiss}\\[0.5cm]
+  {\LARGE A Short Tutorial}\\[0.5cm]
+  {\large Getting oriented, getting it running,\\and changing your first web service}\\[2cm]
+  \vfill
+}
+\author{\Large Blake McBride}
+\date{\today}
+
+% ============================================================================
+\begin{document}
+
+\frontmatter
+\maketitle
+
+\thispagestyle{empty}
+\vspace*{\fill}
+\begin{center}
+Copyright \copyright{} 2026 Blake McBride\\
+All rights reserved.\\[6pt]
+\today
+\end{center}
+\vspace*{\fill}
+\clearpage
+
+\tableofcontents
+
+\mainmatter
+
+\include{chapters/ch01-what-is-kiss}
+\include{chapters/ch02-running}
+\include{chapters/ch03-tour}
+\include{chapters/ch04-services}
+\include{chapters/ch05-next}
+
+\end{document}

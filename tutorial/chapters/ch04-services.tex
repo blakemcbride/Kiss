@@ -1,0 +1,207 @@
+\chapter{Changing Web Services}
+\label{ch:services}
+
+Have the system running, the \emph{REST Services} screen open in the browser, and the log visible.  Each step below is a small change you can make and see at once.
+
+\section{Change an Existing Method}
+
+Open \texttt{src/main/backend/services/MyGroovyService.groovy} and change the line that adds:
+
+\begin{lstlisting}[style=groovy]
+            outjson.put("num3", num1 * num2)
+\end{lstlisting}
+
+\noindent
+Save the file.  In the browser, enter two numbers and press \emph{Call Groovy}.  The result is now the product.  You did not restart anything and you did not reload the page: Kiss saw that the file had changed, compiled it, and used the new version for that call.
+
+Now break it on purpose.  Remove a closing parenthesis, save, and press the button again.  The browser shows an error message, and the log shows the compiler's complaint with the line number.  Put the parenthesis back, save, press the button, and it works again.  That is the whole edit cycle.
+
+Change the \texttt{*} back to \texttt{+} before going on.
+
+\section{Add a Method}
+
+Add a second method to the same class, below \texttt{addNumbers}:
+
+\begin{lstlisting}[style=groovy]
+    void multiplyNumbers(JSONObject injson, JSONObject outjson,
+                         Connection db, ProcessServlet servlet) {
+        Integer num1 = injson.getInt("num1")
+        Integer num2 = injson.getInt("num2")
+        if (num1 == null  ||  num2 == null)
+            outjson.put("product", 0)
+        else
+            outjson.put("product", num1 * num2)
+    }
+\end{lstlisting}
+
+\noindent
+Save.  The method can now be called; there is nothing to register.
+
+To call it, give the screen a button.  In \texttt{RestServices.html}, add after the other buttons:
+
+\begin{lstlisting}[style=html]
+<push-button id="multiply-button">Multiply</push-button>
+\end{lstlisting}
+
+\noindent
+and in \texttt{RestServices.js}, add before the final \texttt{\})();} line:
+
+\begin{lstlisting}[style=javascript]
+    $$('multiply-button').onclick(async function () {
+        let data = {
+            num1: $$('input-1').getValue(),
+            num2: $$('input-2').getValue()
+        };
+        let res = await Server.call('services/MyGroovyService',
+                                    'multiplyNumbers', data);
+        if (res._Success)
+            $$('input-3').setValue(res.product);
+    });
+\end{lstlisting}
+
+\noindent
+Save both files and reload the browser page.  The new button is there and it works.
+
+\begin{tipbox}
+The names are the only link between the two sides.  The service name and method name given to \texttt{Server.call} must match the file and the method; the keys in \texttt{data} must match what the method reads from \texttt{injson}; the keys the method puts in \texttt{outjson} must match what the JavaScript reads from the reply.  When a call does nothing, check the spelling of those names first.
+\end{tipbox}
+
+\section{Add a Service}
+
+A new service is a new file.  Create \texttt{src/main/backend/services/Hello.groovy}:
+
+\begin{lstlisting}[style=groovy]
+package services
+
+import org.kissweb.json.JSONObject
+import org.kissweb.database.Connection
+import org.kissweb.restServer.ProcessServlet
+
+class Hello {
+
+    void greet(JSONObject injson, JSONObject outjson,
+               Connection db, ProcessServlet servlet) {
+        String name = injson.getString("name")
+        outjson.put("greeting", "Hello, " + name + "!")
+    }
+}
+\end{lstlisting}
+
+\noindent
+The class name must be the same as the file name.  From any screen it is called with:
+
+\begin{lstlisting}[style=javascript]
+let res = await Server.call('services/Hello', 'greet',
+                            { name: 'World' });
+if (res._Success)
+    Utils.showMessage('Greeting', res.greeting);
+\end{lstlisting}
+
+\noindent
+Services may be written in Java instead; see \texttt{MyJavaService.java} in the same directory.  It is called exactly the same way.
+
+\section{Send More Than One Value Back}
+
+\texttt{outjson} holds as many values as you put in it, and they may be lists.  A method that returns several rows builds a \texttt{JSONArray} of \texttt{JSONObject}s:
+
+\begin{lstlisting}[style=groovy]
+JSONArray rows = new JSONArray()
+for (String color : ["red", "green", "blue"]) {
+    JSONObject row = new JSONObject()
+    row.put("name", color)
+    rows.put(row)
+}
+outjson.put("rows", rows)
+\end{lstlisting}
+
+\noindent
+On the front end, \texttt{res.rows} is then an ordinary JavaScript array of objects.  \texttt{JSONArray} is imported from \texttt{org.kissweb.json}, as \texttt{JSONObject} is.
+
+\section{Use the Database}
+
+The \texttt{db} parameter is a connection to the database named in \texttt{application.ini}.  The sample database has a table named \texttt{phone}, used by the \emph{CRUD} screen.  The five operations you will use most are these.
+
+\subsection*{Read several rows}
+
+\begin{lstlisting}[style=groovy]
+List<Record> recs = db.fetchAll(
+    "select * from phone where last_name = ?", lastName)
+for (Record rec : recs) {
+    String first = rec.getString("first_name")
+    // ...
+}
+\end{lstlisting}
+
+\subsection*{Read one row}
+
+\begin{lstlisting}[style=groovy]
+Record rec = db.fetchOne(
+    "select * from phone where rec_id = ?", id)
+\end{lstlisting}
+
+\noindent
+\texttt{fetchOne} returns \texttt{null} when there is no such row.
+
+\subsection*{Add a row}
+
+\begin{lstlisting}[style=groovy]
+Record rec = db.newRecord("phone")
+rec.set("first_name", injson.getString("firstName"))
+rec.set("last_name", injson.getString("lastName"))
+rec.addRecord()
+\end{lstlisting}
+
+\subsection*{Change a row}
+
+\begin{lstlisting}[style=groovy]
+Record rec = db.fetchOne(
+    "select * from phone where rec_id = ?", id)
+rec.set("phone_number", injson.getString("phoneNumber"))
+rec.update()
+\end{lstlisting}
+
+\subsection*{Delete a row}
+
+\begin{lstlisting}[style=groovy]
+db.execute("delete from phone where rec_id = ?", id)
+\end{lstlisting}
+
+\noindent
+\texttt{Record} is imported from \texttt{org.kissweb.database}.  The complete, working versions of all of these are in \texttt{services/Crud.groovy}; read that file next.
+
+Two rules:
+
+\begin{itemize}
+  \item \textbf{Pass values as \texttt{?} parameters.}  Never build an SQL statement by joining user input into the string.
+  \item \textbf{Do not commit.}  Kiss commits when your method returns and rolls everything back if it throws an exception, so a method either does all of its work or none of it.
+\end{itemize}
+
+\section{Report an Error to the User}
+
+When the request cannot be carried out --- a required value is missing, a record is not found --- throw a \texttt{UserException}:
+
+\begin{lstlisting}[style=groovy]
+import org.kissweb.UserException
+
+    // ...
+    String name = injson.getString("name")
+    if (name == null  ||  name.isEmpty())
+        throw new UserException("Name is required")
+\end{lstlisting}
+
+\noindent
+The method stops, the database changes it made are rolled back, and the front end shows the message to the user in a pop-up.  \texttt{res.\_Success} is \texttt{false}, which is why the JavaScript examples test it before using the reply.
+
+Any other exception is treated as a bug: it is rolled back the same way, the details are written to the log, and the user sees only a general error message.
+
+\section{When a Call Does Not Work}
+
+\begin{enumerate}
+  \item Look at the log.  A service that does not compile, or that throws an exception, says so there.
+  \item Open the browser's developer tools (F12).  The \emph{Console} tab shows JavaScript errors; the \emph{Network} tab shows each call to the back end, what was sent, and what came back.
+  \item Check the names: service, method, and the keys on both sides.
+  \item If you changed a front-end file, make sure you reloaded the page.
+\end{enumerate}
+
+\noindent
+To print something from a service while you are finding a problem, use \texttt{println}; it goes to the log.
