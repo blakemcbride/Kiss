@@ -13,9 +13,28 @@
 \noindent
 You do not need Maven, Gradle, Node.js or a separately installed web server or database.  Kiss has its own build program, named \texttt{bld}, and it is part of what you download.
 
-\begin{notebox}[Windows]
-Windows needs a few more things installed than Linux and macOS do.  The \emph{System Setup} chapter of the Kiss manual lists them.
-\end{notebox}
+\section{Windows Setup}
+
+Windows needs a little more preparation than Linux or macOS.  Skip this section on those systems.
+
+\begin{enumerate}
+  \item Install a JDK (version 17 or later).  Free ones are available from \url{https://www.azul.com/downloads} and \url{https://aws.amazon.com/corretto}, among others.
+  \item Set the \texttt{JAVA\_HOME} and \texttt{JRE\_HOME} environment variables to the directory the JDK was installed in.
+  \item Install the \emph{Chocolatey} package manager from \url{https://chocolatey.org}.  Its community version is free.
+  \item Open a terminal as administrator and install the remaining tools:
+
+\begin{lstlisting}[style=shell]
+choco install git
+choco install groff
+choco install strawberryperl
+choco install ghostscript
+\end{lstlisting}
+
+  \item Close every open terminal and start a new one, so that it sees the newly installed programs.
+\end{enumerate}
+
+\noindent
+Git is needed to download Kiss.  The other three are used only to produce PDF reports; the rest of the system runs without them.
 
 \section{Download}
 
