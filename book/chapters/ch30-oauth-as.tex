@@ -110,6 +110,7 @@ A few things worth being deliberate about:
   \item[Implementations live in app code.]  Either \texttt{src/main/backend/} (Groovy or Java, hot-reloadable) or \texttt{src/main/precompiled/} (Java with package structure, restart required after change).
 \end{description}
 
+\shortsectionhead{Optional App Code}
 \section{Optional App Code: ConsentProvider and HTML Overrides}
 \label{sec:as-consent}
 
@@ -289,6 +290,7 @@ ClientStore.get().register(new RegisteredClient(
 
 There is no RFC 7592 client-management endpoint in v1 --- to update or delete a registered client, use \texttt{ClientStore.remove(clientId)} from app code.
 
+\shortsectionhead{Refresh-Token Rotation}
 \section{Refresh-Token Rotation and Reuse Detection}
 \label{sec:as-rotation}
 

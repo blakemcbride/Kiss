@@ -102,6 +102,7 @@ client.setRetryPolicy(3, 1000)  // 3 retries, 1s delay
 \bottomrule
 \end{longtable}
 
+\shortsectionhead{RestServerBase}
 \section{RestServerBase --- Receiving External REST Calls}
 \label{sec:ext-restserverbase}
 
@@ -180,6 +181,7 @@ public class RestServerExample extends RestServerBase {
 \noindent
 The shipped example also stubs out \texttt{doGet}, \texttt{doPut}, and \texttt{doDelete} as override points; delete the methods you don't need.
 
+\shortsectionhead{MCPServerBase}
 \section{MCPServerBase --- Exposing Tools to AI Assistants}
 \label{sec:ext-mcpserverbase}
 
@@ -359,6 +361,7 @@ protected boolean authenticate(HttpServletRequest req,
 \noindent
 For OAuth 2.1 bearer-token authentication --- which the MCP specification mandates --- no override is needed.  Set \texttt{OAuthAuthorizationServer} in \texttt{application.ini} and every \texttt{MCPServerBase} subclass automatically validates incoming tokens against the configured authorization server.  Chapter~\ref{ch:oauth} covers this in detail.
 
+\shortsectionhead{MCPClientBase}
 \section{MCPClientBase --- Consuming a Remote MCP Server}
 \label{sec:ext-mcpclientbase}
 

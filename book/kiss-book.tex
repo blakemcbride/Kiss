@@ -7,7 +7,7 @@
 \usepackage{microtype}
 
 % ---- Page layout ----
-\usepackage[paperwidth=6.69in,paperheight=9.61in,margin=1in,inner=1.25in,outer=1in]{geometry}
+\usepackage[paperwidth=6.69in,paperheight=9.61in,margin=1in,inner=1.25in,outer=1in,headheight=14pt]{geometry}
 \emergencystretch=3em  % Allow looser line-breaking to prevent margin overflow
 \sloppy                % Prevent text from extending past margins
 
@@ -96,6 +96,14 @@
 \fancyhead[RO]{\rightmark}
 \fancyfoot[C]{\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
+
+% A heading too long for one header line: \shortchapterhead{...} or
+% \shortsectionhead{...} just before it gives the running header a shorter
+% text.  The heading itself and the table of contents keep the full title.
+\newcommand{\shortchapterhead}[1]{\let\kisssavedchaptermark\chaptermark
+  \renewcommand{\chaptermark}[1]{\let\chaptermark\kisssavedchaptermark\chaptermark{#1}}}
+\newcommand{\shortsectionhead}[1]{\let\kisssavedsectionmark\sectionmark
+  \renewcommand{\sectionmark}[1]{\let\sectionmark\kisssavedsectionmark\sectionmark{#1}}}
 
 % ---- Chapter and section styling ----
 \usepackage{titlesec}
