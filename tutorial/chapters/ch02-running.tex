@@ -15,7 +15,7 @@ You do not need Maven, Gradle, Node.js or a separately installed web server or d
 
 \section{Windows Setup}
 
-Windows needs a little more preparation than Linux or macOS.  Skip this section on those systems.
+Windows needs a little more preparation than Linux.  Skip this section on other systems.
 
 \begin{enumerate}
   \item Install a JDK (version 17 or later).  Free ones are available from \url{https://www.azul.com/downloads} and \url{https://aws.amazon.com/corretto}, among others.
@@ -35,6 +35,26 @@ choco install ghostscript
 
 \noindent
 Git is needed to download Kiss.  The other three are used only to produce PDF reports; the rest of the system runs without them.
+
+\section{macOS Setup}
+
+On macOS everything can be installed with the \emph{Homebrew} package manager from \url{https://brew.sh}.  Once \texttt{brew} is installed:
+
+\begin{lstlisting}[style=shell]
+brew install openjdk@17
+brew install git
+brew install groff
+\end{lstlisting}
+
+\noindent
+Then add the following line to your \texttt{\textasciitilde/.zshrc} file and start a new terminal:
+
+\begin{lstlisting}[style=shell]
+export JAVA_HOME="$(brew --prefix)/opt/openjdk@17"
+\end{lstlisting}
+
+\noindent
+Groff is used only to produce PDF reports.
 
 \section{Download}
 
