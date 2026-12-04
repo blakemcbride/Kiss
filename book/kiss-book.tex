@@ -20,6 +20,18 @@
 \usepackage{upquote}
 \usepackage{xcolor}
 
+% Inline code (\texttt) must show the straight quote and backtick the
+% programmer types, not the typographic ones the font encoding substitutes.
+\NewCommandCopy\kissorigtexttt\texttt
+\ExplSyntaxOn
+\RenewDocumentCommand\texttt{m}{
+  \tl_set:Nn \l_tmpa_tl {#1}
+  \tl_replace_all:Nnn \l_tmpa_tl {'} {\textquotesingle}
+  \tl_replace_all:Nnn \l_tmpa_tl {`} {\textasciigrave}
+  \exp_args:NV \kissorigtexttt \l_tmpa_tl
+}
+\ExplSyntaxOff
+
 \definecolor{codebg}{HTML}{F5F5F5}
 \definecolor{codeframe}{HTML}{CCCCCC}
 \definecolor{keyword}{HTML}{0000CC}
