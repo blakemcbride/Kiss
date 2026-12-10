@@ -521,10 +521,17 @@ class components {
      *     <tr><td>    money     </td><td>     sets <code>min="0" dollar-sign decimal-places="2"</code>               </td></tr>
      *     <tr><td>    no-comma     </td><td>     do not format number with commas  </td></tr>
      *     <tr><td>    required     </td><td>     an entry is required               </td></tr>
-     *     <tr><td>    show-zero     </td><td>    show zero values (instead of blank if zero)               </td></tr>
+     *     <tr><td>    show-zero     </td><td>    show zero values (instead of blank if zero); the control starts at 0 and <code>setValue()</code> always displays a zero               </td></tr>
      *     <tr><td>    size="20"     </td><td>     width of control in number of characters (default 20)              </td></tr>
      * </table>
      * <br>
+     * <strong>Zero and empty</strong>
+     * <br><br>
+     *     The text in the control is the truth: blank means nothing was entered. Without <code>show-zero</code>, a zero set by the program
+     *     (<code>setValue(0)</code>, <code>setValue(null)</code>, <code>clear()</code>) is shown as blank, but a zero the user types is kept
+     *     (formatted per the control's settings) when the control is exited. <code>getValue()</code> returns 0 for both a blank control and a
+     *     zero, so use <code>isEmpty()</code> to tell them apart. <code>setValueShowZero()</code> displays a zero set by the program.
+     * <br><br>
      * <strong>Content</strong>
      * <br><br>
      *     The <em>Content</em> represents the placeholder or what is shown as a prompt inside the control when there is no value.
@@ -535,7 +542,8 @@ class components {
      *     <tr><td>    disable([flg])     </td><td>     the control remains visible but inactive (or the reverse if the optional argument is <code>false</code>)               </td></tr>
      *     <tr><td>    enable([flg])     </td><td>     the control is set to visible and enabled (or the reverse if the optional argument is <code>false</code>)              </td></tr>
      *     <tr><td>    focus()     </td><td>     sets the focus (where the cursor is located) to this control              </td></tr>
-     *     <tr><td>    getValue()     </td><td>     returns the numeric value of the control             </td></tr>
+     *     <tr><td>    getValue()     </td><td>     returns the numeric value of the control (0 if the control is blank)             </td></tr>
+     *     <tr><td>    isEmpty()     </td><td>     is the control blank (nothing entered)?  A zero that was typed or shown is not empty.   </td></tr>
      *     <tr><td>    hide([flg])     </td><td>     the control is hidden (or the reverse if the optional argument is <code>false</code>)               </td></tr>
      *     <tr><td>    isDirty()     </td><td>     did user change control content?   </td></tr>
      *     <tr><td>    isDisabled()     </td><td>     is control disabled?   </td></tr>
@@ -550,7 +558,8 @@ class components {
      *     <tr><td>    readWrite([flg])     </td><td> set control to read-write (or the reverse if the optional argument is <code>false</code>)    </td></tr>
      *     <tr><td>    setMaxValue(val)     </td><td>     sets the maximum value the control will accept              </td></tr>
      *     <tr><td>    setMinValue(val)     </td><td>     sets the minimum value the control will accept             </td></tr>
-     *     <tr><td>    setValue(val)     </td><td>     sets the numeric value of the control              </td></tr>
+     *     <tr><td>    setValue(val)     </td><td>     sets the numeric value of the control (a zero or empty value is shown blank unless <code>show-zero</code>)              </td></tr>
+     *     <tr><td>    setValueShowZero(val)     </td><td>     same as <code>setValue</code> except that a zero is displayed (formatted per the control's settings) instead of blanked; null, undefined and '' still blank the control              </td></tr>
      *     <tr><td>    show([flg])     </td><td>     the control is made visible (or the reverse if the optional argument is <code>false</code>)               </td></tr>
      * </table>
      */

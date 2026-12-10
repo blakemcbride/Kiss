@@ -1764,6 +1764,10 @@ untouched and still sets it for keystrokes (typed characters, Backspace/Delete,
 and a Ctrl+V paste), but a change arriving with no keystroke at all — autofill,
 a context-menu paste or cut, a drag-and-drop — no longer sets it.
 
+### numeric-input: zero versus empty
+
+The text in a `numeric-input` is the truth: blank means nothing entered. `getValue()` returns 0 for both blank and zero, so use `isEmpty()` (true when the text is blank after trimming) to tell them apart. Without `show-zero`, program-set zeros (`setValue(0)`, `setValue(null/''/undefined)`, `clear()`) display blank; a zero the user types stays (formatted per decimal places/comma/dollar) when the box loses focus. `setValueShowZero(val)` is `setValue` that displays a zero for that one call (null/undefined/'' still blank). With `show-zero` the box starts at and always shows 0. `isError` treats `required` as `getValue()` being 0, so a typed zero fails `required` just like a blank box.
+
 ### Dropdown Default Values
 - When populating dropdowns that require a selection, use "(select)" as the default text instead of blank
 - Example:

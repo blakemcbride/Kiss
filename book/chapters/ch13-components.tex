@@ -111,11 +111,39 @@ Supported attributes:
 \texttt{money} & Shorthand for 2 decimal places with dollar sign formatting. \\
 \texttt{dollar-sign} & Display a dollar sign prefix. \\
 \texttt{required} & Field must have a value. \\
+\texttt{show-zero} & Display a zero value as \texttt{0} rather than leaving the control blank.  The control starts at zero. \\
 \bottomrule
 \end{longtable}
 
 \noindent
 \texttt{getValue()} returns a \emph{number}, not a string.  This eliminates the need for parsing on the frontend.
+
+\subsection*{Zero versus empty}
+
+Without \texttt{show-zero}, the text in the control is the truth: a blank control means nothing was entered.  A zero the user types stays visible when the control loses focus, formatted like any other number.  A zero set by the program with \texttt{setValue(0)} (or \texttt{null}, or \texttt{clear()}) leaves the control blank, so a record with no amount does not display a row of zeros.
+
+\texttt{getValue()} returns \texttt{0} in both cases.  Two methods tell them apart and control the display:
+
+\begin{longtable}{P{3.8cm}P{6.7cm}}
+\toprule
+\textbf{Method} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{isEmpty()} & \texttt{true} when the control has no text.  A typed or displayed zero is not empty. \\
+\texttt{setValueShowZero(val)} & Same as \texttt{setValue(val)} except that a zero is displayed rather than blanked.  Use it when the zero is known to be a real value.  It affects that call only; \texttt{null} still blanks the control. \\
+\bottomrule
+\end{longtable}
+
+\begin{lstlisting}[style=javascript]
+// send the amount only if the user entered one (0 counts)
+const amount = $$('price').isEmpty() ? null : $$('price').getValue();
+
+// loading a record in which a zero balance is meaningful
+$$('balance').setValueShowZero(rec.balance);
+\end{lstlisting}
+
+\noindent
+A \texttt{required} control still treats a zero as missing.
 
 \section{Date Input}
 \label{sec:comp-date}

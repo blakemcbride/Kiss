@@ -118,20 +118,34 @@
             return sval ? Number(sval) : 0;
         };
 
-        newElm.setValue = function (val) {
+        function setVal(val, showZero) {
             originalValue = val;
-            if (!val)
+            if (!val  &&  !(showZero  &&  (val === 0  ||  val === '0')))
                 if (show_zero)
                     val = 0;
                 else {
                     el.value = '';
-                    return this;
+                    return newElm;
                 }
             if (typeof val !== 'number')
                 val = Utils.toNumber(val);
-            let str = Utils.format(val, (comma ? "C" : "") + (dollar ? "D" : "") + (show_zero ? "" : "B"), 0, dp);
+            let str = Utils.format(val, (comma ? "C" : "") + (dollar ? "D" : "") + (show_zero || showZero ? "" : "B"), 0, dp);
             el.value = str;
-            return this;
+            return newElm;
+        }
+
+        newElm.setValue = function (val) {
+            return setVal(val, false);
+        };
+
+        //  Same as setValue except that a zero is displayed rather than blanked (this call only).
+        newElm.setValueShowZero = function (val) {
+            return setVal(val, true);
+        };
+
+        //  true if the control has no text (a typed or shown zero is not empty)
+        newElm.isEmpty = function () {
+            return !el.value.trim();
         };
 
         if (show_zero)
@@ -347,7 +361,7 @@
             if (!sval.length)
                 return sval;
             let nval = Number(sval);
-            el.value = Utils.format(nval, (comma ? "C" : "") + (dollar ? 'D' : '') + (show_zero ? "" : "B"), 0, ndp);
+            el.value = Utils.format(nval, (comma ? "C" : "") + (dollar ? 'D' : ''), 0, ndp);  // text typed by the user is kept even if zero
         };
         DOMUtils.on(el, 'focusout', focusoutHandler);
 
