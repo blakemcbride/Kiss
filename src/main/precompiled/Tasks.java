@@ -288,6 +288,13 @@ public class Tasks {
         jar(true);
         rmTree(workDir);
         rm(jarName);
+        // The optional Morendo rule engine (org.kissweb.rules), if the application has it.  It goes in
+        // before Kiss.jar so that a file both jars carry (log4j2.xml) ends up as Kiss's.  Without the
+        // jar the rule tests skip themselves.
+        final java.io.File[] morendo = new java.io.File("libs").listFiles((dir, fname) -> fname.startsWith("morendo-core-") && fname.endsWith(".jar"));
+        if (morendo != null && morendo.length > 0)
+            unJar(workDir, morendo[0].getPath());
+
         unJar(workDir, BUILDDIR + "/Kiss.jar");
         unJar(workDir, "libs/" + postgresqlJar);
 
