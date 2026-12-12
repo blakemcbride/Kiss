@@ -90,6 +90,7 @@ public final class RuleSession implements AutoCloseable {
     private boolean closed;
 
     private RuleSession(Connection db, String label) {
+        MorendoEngine.require();        // says what is missing when rules cannot be used
         this.db = db;
         this.label = label;
         this.base = RuleFiles.base(label);
@@ -153,7 +154,7 @@ public final class RuleSession implements AutoCloseable {
      * @param db the request's database connection
      * @param label the label the base was loaded under
      * @return the new session
-     * @throws RuleException if no base was loaded under the label
+     * @throws RuleException if no base was loaded under the label, or rules cannot be used
      */
     public static RuleSession open(Connection db, String label) {
         final RuleSession session = new RuleSession(db, label);
@@ -520,7 +521,11 @@ public final class RuleSession implements AutoCloseable {
         return time.getHour() * 100 + time.getMinute();
     }
 
-    /** What the rules print goes to the Kiss log, a line at a time. */
+    /**
+     * What the rules print goes where a service's own <code>println</code> goes, the server's
+     * standard output (catalina.out), a line at a time.  It is not sent through the logger,
+     * whose default level would hide it.
+     */
     private static final class LogWriter extends Writer {
         private final StringBuilder line = new StringBuilder();
 
@@ -529,23 +534,26 @@ public final class RuleSession implements AutoCloseable {
             for (int i = offset; i < offset + length; i++) {
                 final char c = chars[i];
                 if (c == '\n')
-                    flush();
+                    print();
                 else if (c != '\r')
                     line.append(c);
             }
         }
 
+        /** A line is printed when it ends, not when the engine flushes part of one. */
         @Override
         public void flush() {
-            if (line.length() > 0) {
-                logger.info(line.toString());
-                line.setLength(0);
-            }
         }
 
         @Override
         public void close() {
-            flush();
+            if (line.length() > 0)
+                print();
+        }
+
+        private void print() {
+            System.out.println(line);
+            line.setLength(0);
         }
     }
 }

@@ -446,6 +446,6 @@ class RuleSessionTest {
         assumeFalse(RuleSession.isAvailable(), "the Morendo jar is in libs");
         RuleException e = assertThrows(RuleException.class, () -> RuleSession.load("sales", "rules/sales.clp"));
         assertTrue(e.getMessage().contains("Morendo jar"), e.getMessage());
-        assertTrue(assertThrows(RuleException.class, () -> RuleSession.open("sales")).getMessage().contains("No rule base"));
+        assertTrue(assertThrows(RuleException.class, () -> RuleSession.open("sales")).getMessage().contains("Morendo jar"));
     }
 }
