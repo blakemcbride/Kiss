@@ -59,3 +59,22 @@ Kiss change log
 - IniFile.getDateInt() now also accepts a plain eight-digit YYYYMMDD value (e.g.
   20240830), in addition to the formats accepted by DateUtils.parse(). An invalid
   YYYYMMDD returns 0.
+
+12/12/2026
+
+- Business rules (optional). The new package org.kissweb.rules runs rules written in the
+  CLIPS language with the Morendo rule engine. A rule base is loaded once in
+  KissInit.groovy, RuleSession.load("sales-rules", "rules/sales.clp"), and a web service
+  or cron job opens a session on it, RuleSession.open(db, "sales-rules"), adds the rows
+  the rules are about with rules.add(db.fetchAll(...)), and reads the conclusions with
+  rules.getFacts(name). Rule files need no templates. Rules need morendo-core-<version>.jar
+  in libs and Java 21 or later; an application that does not use rules needs neither and
+  runs exactly as before (Java 17 remains the minimum). See the "Business Rules" chapter
+  of the book, the section of the same name in the manual, and AI/KnowledgeBase.md.
+
+- New org.kissweb.database.ConnectionListener (Connection.addListener/removeListener): a
+  listener is told after Record.update() and Record.delete() and after
+  Connection.rollback(). With no listener registered nothing changes.
+
+- New org.kissweb.RequestCleanup: RequestCleanup.add(AutoCloseable) registers something to
+  be closed when the current web service call or cron job ends, however it ends.
