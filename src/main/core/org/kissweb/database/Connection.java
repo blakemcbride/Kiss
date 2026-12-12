@@ -97,6 +97,9 @@ public class Connection implements AutoCloseable {
     /** A function that gets called whenever a record is deleted */
     BiConsumer<String,Object> deleteCallback = null;
 
+    /** The registered listeners, or null when there are none (the normal case). */
+    List<ConnectionListener> listeners = null;
+
     /** The underlying JDBC connection */
     java.sql.Connection conn;
     /** Database metadata from the connection */
@@ -347,6 +350,59 @@ public class Connection implements AutoCloseable {
     public void rollback() throws SQLException {
         conn.rollback();
         reassertSchema();
+        if (listeners != null)
+            for (ConnectionListener listener : new ArrayList<>(listeners))
+                listener.rolledBack(this);
+    }
+
+    /**
+     * Registers a listener that is told when a {@link Record} read or created through this
+     * connection is updated or deleted, and when the connection is rolled back.  Registering the
+     * same listener twice has no effect.
+     *
+     * @param listener the listener to add
+     * @see ConnectionListener
+     * @see #removeListener(ConnectionListener)
+     */
+    public void addListener(ConnectionListener listener) {
+        if (listener == null)
+            return;
+        if (listeners == null)
+            listeners = new ArrayList<>();
+        if (!listeners.contains(listener))
+            listeners.add(listener);
+    }
+
+    /**
+     * Removes a listener registered with {@link #addListener(ConnectionListener)}.  Removing one
+     * that is not registered has no effect.
+     *
+     * @param listener the listener to remove
+     */
+    public void removeListener(ConnectionListener listener) {
+        if (listeners != null) {
+            listeners.remove(listener);
+            if (listeners.isEmpty())
+                listeners = null;
+        }
+    }
+
+    /**
+     * Tells the listeners that a record was updated.  Called by {@link Record#update()} only when
+     * there are listeners.
+     */
+    void notifyUpdated(Record rec, List<String> changedColumns) {
+        for (ConnectionListener listener : new ArrayList<>(listeners))
+            listener.recordUpdated(rec, changedColumns);
+    }
+
+    /**
+     * Tells the listeners that a record was deleted.  Called by {@link Record#delete()} only when
+     * there are listeners.
+     */
+    void notifyDeleted(Record rec) {
+        for (ConnectionListener listener : new ArrayList<>(listeners))
+            listener.recordDeleted(rec);
     }
 
     /**

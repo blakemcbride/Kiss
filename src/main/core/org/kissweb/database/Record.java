@@ -742,6 +742,12 @@ public class Record implements AutoCloseable {
             ocols.putAll(cols);
             if (cursor == null)
                 pstmt.close();
+            if (conn.listeners != null) {
+                final List<String> changed = new ArrayList<>(cf.size());
+                for (AbstractMap.SimpleEntry<String,Object> fld : cf)
+                    changed.add(fld.getKey());
+                conn.notifyUpdated(this, changed);
+            }
         }
     }
 
@@ -788,6 +794,8 @@ public class Record implements AutoCloseable {
             }
             if (conn.deleteCallback != null && ncpkey == 1)
                 conn.deleteCallback.accept(table, pkval);
+            if (conn.listeners != null)
+                conn.notifyDeleted(this);
             return;
         } else if (cursor.pstmt == null || !sql.equals(cursor.prevsql)) {
             cursor.prevsql = new StringBuilder(sql);
@@ -819,6 +827,8 @@ public class Record implements AutoCloseable {
         cursor.pstmt.execute();
         if (conn.deleteCallback != null && ncpkey == 1)
             conn.deleteCallback.accept(table, pkval);
+        if (conn.listeners != null)
+            conn.notifyDeleted(this);
     }
 
     /**
