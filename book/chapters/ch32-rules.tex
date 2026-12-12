@@ -1,0 +1,506 @@
+\chapter{Business Rules}
+\label{ch:rules}
+
+Some decisions in a business application are easier to state as rules than to write as code: ``an order over the customer's credit limit goes on hold'', ``an order of \$5,000 or more gets 8\% off''.  Kiss can hand such decisions to a rule engine.  The rules live in a text file, the service gives the engine the rows they are about, and the engine gives back its conclusions.  This chapter covers loading rules, using them in a service, and what happens when the data changes.
+
+Rules are optional.  They are run by Morendo\index{Morendo}, a rule engine that understands the CLIPS rule language, and they need two things:
+
+\begin{itemize}
+  \item the Morendo jar, \texttt{morendo-core-\textit{version}.jar}, in the application's \texttt{libs} directory;
+  \item Java 21 or later.
+\end{itemize}
+
+\noindent
+An application that does not use rules needs neither.  Without the jar Kiss builds, starts and runs exactly as it always has.
+
+\section{How It Fits Together}
+\label{sec:rules-overview}
+
+There are two pieces:
+
+\begin{enumerate}
+  \item \textbf{The base.}  The rules and facts common to every request are written in rule files and loaded once, when the server starts, by a line in \texttt{KissInit.groovy}.
+  \item \textbf{A session.}  A service that wants the rules opens a \emph{rule session}\index{rule session}.  The session is private to that request.  It starts with everything in the base, the service adds the rows the rules should look at, and then asks for the conclusions.
+\end{enumerate}
+
+\noindent
+Rules do not read or write the database.  They see only what the service adds, and they only reach conclusions; the service does the writing.
+
+Everything is in one class, \texttt{org.kissweb.rules.RuleSession}\index{RuleSession}.
+
+\section{Facts and Rules}
+\label{sec:rules-language}
+
+A rule engine works with two things.  A \emph{fact}\index{fact (rules)} is a name followed by named values:
+
+\begin{lstlisting}[style=ini]
+(orders (order_id 7) (customer_id 42) (amount 1500))
+\end{lstlisting}
+
+\noindent
+A \emph{rule} says what to conclude when certain facts are present:
+
+\begin{lstlisting}[style=ini]
+(defrule large-order
+  (orders (order_id ?id) (amount ?a&:(>= ?a 1000)))
+=>
+  (assert (discount (order_id ?id))))
+\end{lstlisting}
+
+\noindent
+The part before \texttt{=>} is the condition.  Each line of it starts with a fact name and looks only at facts of that name; \texttt{?id} and \texttt{?a} are variables that take the values of the fact that matches.  The part after \texttt{=>} is the action, which here makes a new fact, \texttt{discount}.  The rule is tried against every \texttt{orders} fact, so three orders of which two are large give two \texttt{discount} facts.
+
+In Kiss a row read from the database becomes a fact: the columns become the named values, and the fact name is normally the table name.  A query that returns twenty rows gives twenty facts of the same name.
+
+The rule language is CLIPS, and it has much more than this: conditions on the absence of a fact, on any or all facts of a kind, functions, priorities.  The Morendo manual describes it in full.  One difference from other uses of CLIPS matters here: \textbf{a rule file for Kiss needs no templates}.  The values each kind of fact has are worked out from the rules that mention it.
+
+\section{Installing Morendo}
+\label{sec:rules-install}
+
+Copy \texttt{morendo-core-\textit{version}.jar} into the application's \texttt{libs} directory.  The build copies everything in \texttt{libs} into the application, so nothing else is configured.
+
+\begin{notebox}
+To take the jar out again, delete it from \texttt{libs} and run \texttt{./bld clean}.  The build keeps a copy of every jar it has seen, and a plain rebuild would put it back.
+\end{notebox}
+
+\section{The Base Rule File}
+\label{sec:rules-base-file}
+
+Rule files go under \texttt{src/main/backend}, by convention in a \texttt{rules} directory.  This one, \texttt{rules/sales.clp}, reviews orders:
+
+\begin{lstlisting}[style=ini]
+;; rules/sales.clp : base rules and facts for order review
+
+;; Base facts: every session starts with these.
+(deffacts discount-levels
+  (level (minimum 1000) (percent 5))
+  (level (minimum 5000) (percent 8)))
+
+;; An order over the customer's credit limit goes on hold.
+(defrule over-credit-limit
+  (declare (salience 200))
+  (customer (customer_id ?c) (credit_limit ?max))
+  (orders (order_id ?id) (customer_id ?c)
+          (amount ?a&:(> ?a ?max)))
+=>
+  (assert (hold (order_id ?id)
+                (reason "over credit limit"))))
+
+;; The highest discount level an order reaches,
+;; unless the order is on hold.
+(defrule volume-discount
+  (orders (order_id ?id) (amount ?a))
+  (level (minimum ?min&:(>= ?a ?min)) (percent ?p))
+  (not (level (minimum ?more&:(> ?more ?min)
+                             &:(>= ?a ?more))))
+  (not (hold (order_id ?id)))
+=>
+  (assert (discount (order_id ?id) (percent ?p))))
+
+;; A customer with no orders at all.
+(defrule no-orders
+  (customer (customer_id ?c) (name ?n))
+  (not (orders (customer_id ?c)))
+=>
+  (assert (notice (customer_id ?c)
+                  (text (str-cat ?n " has no orders")))))
+\end{lstlisting}
+
+\noindent
+Three things to note:
+
+\begin{itemize}
+  \item \textbf{Base facts} are written in \texttt{deffacts}\index{deffacts}.  Here they are the discount levels: business settings that every session starts with.  A fact asserted by the file in any other way is refused when the file is loaded.
+  \item \textbf{The fact names} \texttt{customer} and \texttt{orders} are the tables the service will read.  \texttt{hold}, \texttt{discount} and \texttt{notice} are conclusions; they exist only in the session.
+  \item \textbf{Salience} is a rule's priority.  The hold rule has a higher one, so it runs before the discount rule, and an order on hold never gets a discount.
+\end{itemize}
+
+\noindent
+A comment starts with two semicolons.
+
+\section{Loading the Base}
+\label{sec:rules-load}
+
+The base is loaded in \texttt{KissInit.groovy} (Section~\ref{sec:auth-init}), with \texttt{RuleSession.load}\index{RuleSession!load}:
+
+\begin{lstlisting}[style=groovy]
+import org.kissweb.rules.RuleSession
+
+class KissInit {
+
+    static void init() {
+
+        MainServlet.readIniFile "application.ini", "main"
+
+        // Load the base rules and facts, once, for all threads.
+        RuleSession.load("sales-rules", "rules/sales.clp")
+    }
+}
+\end{lstlisting}
+
+\noindent
+The first argument is a \emph{label}: a name of your choosing by which services ask for this base.  The second is the rule file, relative to \texttt{src/main/backend}; an absolute path works too.
+
+A base can be made of several files.  They are read in order into one base, and a rule in one file can use the facts and rules of the others:
+
+\begin{lstlisting}[style=groovy]
+RuleSession.load("sales-rules",
+        "rules/common.clp",
+        "rules/discounts.clp",
+        "rules/credit.clp")
+\end{lstlisting}
+
+\noindent
+An application can also have several separate bases, each with its own label.  They may share files:
+
+\begin{lstlisting}[style=groovy]
+RuleSession.load("sales-rules",
+        "rules/common.clp", "rules/sales.clp")
+RuleSession.load("payroll-rules",
+        "rules/common.clp", "rules/payroll.clp")
+\end{lstlisting}
+
+\noindent
+Loading reads the files and checks them, so a mistake in a rule file is reported when the server starts, in the server log, and not at the first request that uses it.  The same goes for a missing file and for a missing Morendo jar.
+
+\begin{warnbox}
+A change to a base rule file takes effect when the server is restarted.  Rules that must change while the server runs belong to a service; see Section~\ref{sec:rules-own}.
+\end{warnbox}
+
+\section{Using Rules in a Service}
+\label{sec:rules-service}
+
+A service opens a session on a base, adds the rows the rules are about, and asks for the conclusions:
+
+\begin{lstlisting}[style=groovy]
+package services
+
+import org.kissweb.json.JSONObject
+import org.kissweb.database.Connection
+import org.kissweb.database.Record
+import org.kissweb.restServer.ProcessServlet
+import org.kissweb.rules.RuleSession
+
+class OrderReview {
+
+    void review(JSONObject injson, JSONObject outjson,
+                Connection db, ProcessServlet servlet) {
+        int id = injson.getInt("customerId")
+
+        RuleSession rules = RuleSession.open(db, "sales-rules")
+
+        // These rows become facts.
+        rules.add(db.fetchOne(
+            "select * from customer where customer_id = ?", id))
+        List<Record> orders = rules.add(db.fetchAll(
+            "select * from orders where customer_id = ?", id))
+
+        // Asking for conclusions runs the rules.
+        List<Map> holds = rules.getFacts("hold")
+
+        // Rules do not write; the service does.
+        for (Record order : orders) {
+            Map hold = holds.find {
+                it.order_id == order.getInt("order_id")
+            }
+            if (hold != null) {
+                order.set("status", "H")
+                order.update()
+            }
+        }
+
+        outjson.put("holds", holds)
+        outjson.put("discounts", rules.getFacts("discount"))
+        outjson.put("notices", rules.getFacts("notice"))
+    }
+}
+\end{lstlisting}
+
+\noindent
+For a customer with a credit limit of 10,000 and orders of 6,000, 25,000 and 300, the service returns:
+
+\begin{lstlisting}[style=ini]
+holds:     [{order_id: 11, reason: "over credit limit"}]
+discounts: [{order_id: 10, percent: 8}]
+notices:   []
+\end{lstlisting}
+
+\noindent
+The steps:
+
+\begin{itemize}
+  \item \texttt{RuleSession.open(db, label)}\index{RuleSession!open} gives the request its own session, holding the rules and base facts of the base loaded under that label.  Nothing one request does to its session is seen by another.
+  \item \texttt{rules.add(...)}\index{RuleSession!add} turns rows into facts.  It takes what \texttt{fetchOne} and \texttt{fetchAll} return, and \textbf{returns what it was given}, so the query can be wrapped where it stands and the records used afterwards as usual.  A query that is not wrapped is not a fact.
+  \item \texttt{rules.getFacts(name)}\index{RuleSession!getFacts} runs the rules and returns the facts of that name as a list of maps, one map per fact, from value name to value.
+\end{itemize}
+
+\begin{tipbox}
+There is no \texttt{try} and no \texttt{close}.  Kiss closes the session when the service ends, whether it ends normally or with an error, as it does the database connection.
+\end{tipbox}
+
+\section{Fact Names and Columns}
+\label{sec:rules-names}
+
+\subsection{The Name}
+
+Every fact has a name, the word the rules know that kind of fact by.  For a row from a query on one table the name is the table, so nothing has to be said:
+
+\begin{lstlisting}[style=groovy]
+rules.add(db.fetchAll("select * from orders"))   // facts named orders
+\end{lstlisting}
+
+\noindent
+A name can be given, and must be in two cases:
+
+\begin{lstlisting}[style=groovy]
+// The rules call these rows something other than the table.
+rules.add("open_order",
+    db.fetchAll("select * from orders where status = 'O'"))
+
+// A join: Kiss would name it after the first column's table.
+rules.add("order_line", db.fetchAll("""
+    select o.order_id, c.name, o.amount
+    from orders o join customer c
+      on c.customer_id = o.customer_id"""))
+\end{lstlisting}
+
+\noindent
+A fact that does not come from a query at all is added as a map, with a name:
+
+\begin{lstlisting}[style=groovy]
+rules.add("request", [type: "rush", priority: 2])
+\end{lstlisting}
+
+\subsection{The Columns}
+
+The columns of a row go to the fact's values of the same name.  Column names are lower case, as they are everywhere in Kiss.
+
+\begin{itemize}
+  \item A column no rule mentions is ignored, so \texttt{select *} is fine, and adding a column to a table changes nothing.
+  \item A column the rules mention but the row does not have is an error that names the column.  It is not treated as empty, because an empty value could satisfy a rule wrongly.  This also catches a misspelled name in a rule.
+  \item In a map it is the other way round: every key must be a value the rules mention, and one that is left out is empty.
+  \item A name no rule mentions at all is ignored, with a warning in the log, so that removing a rule from the file does not break a service.
+\end{itemize}
+
+\noindent
+Every row added is a fact of its own, even when two rows hold the same values.  Conclusions are different: two rules that reach the same conclusion give one fact.
+
+\subsection{The Values}
+
+A value is converted by its Java type:
+
+\begin{longtable}{P{4.3cm}P{5.7cm}}
+\toprule
+\textbf{Java value} & \textbf{In the fact} \\
+\midrule
+\endhead
+\texttt{null} & Empty (\texttt{nil} in a rule; \texttt{null} in what \texttt{getFacts} returns) \\
+Numbers, text, boolean & As they are \\
+\texttt{java.sql.Date}, \texttt{LocalDate} & An integer, \texttt{YYYYMMDD}, the Kiss convention \\
+\texttt{java.sql.Time}, \texttt{LocalTime} & An integer, \texttt{HHMM} \\
+\texttt{Timestamp} and other dates with a time & A point in time (\texttt{java.time.Instant}) \\
+Anything else (binary data, arrays) & An error naming the column \\
+\bottomrule
+\end{longtable}
+
+\noindent
+Because a date is an integer, rules compare dates with the ordinary operators:
+
+\begin{lstlisting}[style=ini]
+(invoice (invoice_id ?id) (due ?d&:(< ?d 20260701)))
+\end{lstlisting}
+
+\noindent
+Points in time are compared with Morendo's time functions, \texttt{before} and \texttt{after}.
+
+\section{When Rules Run}
+\label{sec:rules-run}
+
+Adding a fact runs no rule.  The engine only notes which rules the fact satisfies.  This is deliberate: rules that ran as rows arrived would act on half the data.  ``A customer with no orders'' would be concluded before the orders were added.
+
+Rules run when the service asks for conclusions:
+
+\begin{itemize}
+  \item \texttt{getFacts(name)} runs whatever is waiting, then returns the facts.  With nothing waiting it just returns them.  The list is a copy, so the service may write to the database and add more facts while going through it.
+  \item \texttt{fire()}\index{RuleSession!fire} runs whatever is waiting and returns the number of rules that ran.  It is for rules whose effect is something other than a fact the service asks for, such as printing.  \texttt{fire(max)} runs no more than \texttt{max} of them.
+\end{itemize}
+
+\noindent
+So the pattern is: add everything the rules need, then ask.  What a rule prints with \texttt{(printout t ...)} goes to the server's output, \texttt{catalina.out}, like a service's own \texttt{println}.
+
+\section{When the Data Changes}
+\label{sec:rules-changes}
+
+A session opened with the database connection follows the records that were added to it:
+
+\begin{longtable}{P{4.5cm}P{5.5cm}}
+\toprule
+\textbf{What the service does} & \textbf{What happens to the fact} \\
+\midrule
+\endhead
+\texttt{rec.update()} on an added record & The values that changed are changed in the fact \\
+\texttt{rec.delete()} on an added record & The fact is removed \\
+\texttt{rules.add(rec)} a second time & The fact is brought up to date; no second fact \\
+A new record: \texttt{rec.addRecord()} & Nothing, until the service adds it with \texttt{rules.add} \\
+\texttt{db.rollback()} & The session goes back to the base facts \\
+\bottomrule
+\end{longtable}
+
+\noindent
+None of these runs a rule; the next \texttt{getFacts} or \texttt{fire} does.
+
+After a rollback, the facts from rows, the conclusions and the facts added from maps are all gone, and the base facts are as they were at the start.  The service adds again whatever rows it still needs.
+
+\begin{lstlisting}[style=groovy]
+Record order = orders.get(0)
+order.set("amount", 12000)
+order.update()                       // the fact now has 12000
+List<Map> holds = rules.getFacts("hold")   // rules see the change
+\end{lstlisting}
+
+\section{A Service's Own Rules}
+\label{sec:rules-own}
+
+A service can add rules of its own to its session, on top of the base.  They belong to that session only: other requests, and the base, are unaffected.  They are normally in a file:
+
+\begin{lstlisting}[style=ini]
+;; rules/rush.clp
+(defrule rush-order
+  (request (type rush))
+  (orders (order_id ?id))
+=>
+  (assert (expedite (order_id ?id))))
+\end{lstlisting}
+
+\begin{lstlisting}[style=groovy]
+RuleSession rules = RuleSession.open(db, "sales-rules")
+
+rules.addRuleFile("rules/rush.clp")      // this service's rules
+
+rules.add(db.fetchAll(
+    "select * from orders where customer_id = ?", id))
+rules.add("request", [type: "rush"])
+
+outjson.put("expedite", rules.getFacts("expedite"))
+\end{lstlisting}
+
+\noindent
+The file can hold rules and \texttt{deffacts}, like a base file, and a service can add more than one.  \texttt{addRuleFile}\index{RuleSession!addRuleFile} checks the file whenever a session uses it, so \textbf{an edited file takes effect at the next request, with no restart}.  This is the way to have rules that change while the server runs.
+
+Rules can also be given as text, with \texttt{rules.addRules(text)}\index{RuleSession!addRules}.
+
+\begin{warnbox}
+A session's own rules are added before its first fact.  Adding rules after a fact has been added, or after the rules have run, is an error.  The values each kind of fact has are worked out from all the rules together, and that cannot change once facts exist.
+\end{warnbox}
+
+\section{Without a Database, and in Cron Jobs}
+\label{sec:rules-nodb}
+
+Rules do not need a database.  A session can be opened with the label alone, and its facts added from maps:
+
+\begin{lstlisting}[style=groovy]
+void check(JSONObject injson, JSONObject outjson,
+           Connection db, ProcessServlet servlet) {
+
+    RuleSession rules = RuleSession.open("sales-rules")
+
+    rules.add("request", [type: injson.getString("type"),
+                          amount: injson.getDouble("amount")])
+
+    outjson.put("answers", rules.getFacts("answer"))
+}
+\end{lstlisting}
+
+\noindent
+A cron task (Chapter~\ref{ch:cron}) uses rules the same way as a service, and its session is closed when the task ends:
+
+\begin{lstlisting}[style=groovy]
+static void start(Object obj) {
+    Connection db = (Connection) obj
+    RuleSession rules = RuleSession.open(db, "sales-rules")
+    rules.add(db.fetchAll("select * from orders"))
+    for (Map d : rules.getFacts("discount"))
+        ...
+}
+\end{lstlisting}
+
+\section{Errors}
+\label{sec:rules-errors}
+
+Every error of this package is a \texttt{RuleException}\index{RuleException}, an unchecked exception whose message says what is wrong.  In a service it ends the request like any other exception: Kiss rolls back and reports the failure.
+
+\begin{longtable}{P{4.3cm}P{5.7cm}}
+\toprule
+\textbf{Situation} & \textbf{Reported} \\
+\midrule
+\endhead
+The Morendo jar is missing, or Java is older than 21 & By \texttt{load} at start-up, and by \texttt{open} \\
+A rule file is missing or has a mistake & By \texttt{load} at start-up, with the file and the reason \\
+A service's own rule file has a mistake & By the session's first \texttt{add}, \texttt{getFacts} or \texttt{fire} \\
+No base was loaded under the label & By \texttt{open} \\
+A column the rules mention is not in the row & By \texttt{add}, naming the column \\
+A value cannot be a fact value & By \texttt{add}, naming the column \\
+A rule's action fails & By the \texttt{getFacts} or \texttt{fire} that ran it \\
+\bottomrule
+\end{longtable}
+
+\noindent
+\texttt{RuleSession.isAvailable()} tells whether rules can be used at all, for an application that wants to ask.
+
+\section{Things to Keep in Mind}
+\label{sec:rules-limits}
+
+\begin{itemize}
+  \item \textbf{Rules see only what was added.}  \texttt{(not (orders ...))} means no order was added, not that none exists in the database.  Add everything a rule needs before asking for conclusions.
+  \item \textbf{Facts follow the records that were added, not the database.}  A row changed through another \texttt{Record}, through \texttt{db.execute()} or by another user leaves its fact as it was.
+  \item \textbf{A fact holds what the program wrote.}  What the database does by itself on an update (defaults, triggers, rounding) is not seen.
+  \item \textbf{A misspelled fact name in a rule is not an error.}  The rule simply never matches.  The warning for a name no rule mentions is often the sign of it.
+  \item \textbf{A conclusion stays once it is made.}  Change the data first, then ask.
+  \item \textbf{Every row added stays in memory} until the request ends.  Add the rows the rules need, not whole tables.
+  \item \textbf{A session belongs to one request.}  It is not kept between requests, and it is used by one thread at a time.
+  \item \textbf{A value that holds a list, a type or a default} is the one thing a rule's text cannot say.  For such a fact, write a \texttt{deftemplate} in the rule file; it is used as written.
+\end{itemize}
+
+\section{Trying a Rule File}
+\label{sec:rules-shell}
+
+A rule file can be tried without Kiss, in Morendo's own shell.  Because the file has no templates, the shell is first told to work them out:
+
+\begin{lstlisting}[style=shell]
+$ ./morendo -shell
+Morendo> (derive-templates "rules/sales.clp")
+Morendo> (batch "rules/sales.clp")
+Morendo> (reset)
+Morendo> (assert (customer (customer_id 1) (name "Acme")
+                           (credit_limit 10000)))
+Morendo> (assert (orders (order_id 11) (customer_id 1)
+                         (amount 25000)))
+Morendo> (fire)
+Morendo> (facts)
+\end{lstlisting}
+
+\noindent
+\texttt{RuleSession.getEngine()} returns the session's Morendo engine itself, for a program that needs more of Morendo than \texttt{RuleSession} offers.
+
+\section{Method Summary}
+\label{sec:rules-summary}
+
+\begin{longtable}{P{4.3cm}P{5.7cm}}
+\toprule
+\textbf{Method} & \textbf{Purpose} \\
+\midrule
+\endhead
+\texttt{load(label, files...)} & Static.  Load a rule base at start-up \\
+\texttt{isAvailable()} & Static.  Whether rules can be used \\
+\texttt{open(db, label)} & Static.  Open a session that follows the connection's records \\
+\texttt{open(label)} & Static.  Open a session with no database \\
+\texttt{addRuleFile(file)} & Add the session's own rules from a file \\
+\texttt{addRules(text)} & Add the session's own rules as text \\
+\texttt{add(rows)} & Add a record or a list of records, named after their table \\
+\texttt{add(name, rows)} & Add records or a map under a name \\
+\texttt{getFacts(name)} & Run the rules; return the facts of a name \\
+\texttt{fire()}, \texttt{fire(max)} & Run the rules; return how many ran \\
+\texttt{getEngine()} & The Morendo engine \\
+\texttt{close()} & Close early; Kiss does it when the request ends \\
+\bottomrule
+\end{longtable}

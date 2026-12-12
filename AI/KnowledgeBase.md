@@ -1109,6 +1109,57 @@ some table may already have been cached. An application that does change a conne
 schema after use is responsible for its own cache invalidation (or for using a fresh
 `Connection` per schema) -- Kiss does not detect that case.
 
+## Business Rules (org.kissweb.rules)
+
+Optional. Rules are run by the Morendo rule engine (CLIPS language). They need
+`morendo-core-<version>.jar` in the application's `libs/` and Java 21 or later; without the jar Kiss
+builds and runs exactly as before, because `MorendoEngine` (package-private) is the only class that
+names Morendo and reaches it by reflection. Full explanation with a worked example: the book,
+chapter "Business Rules" (`book/chapters/ch32-rules.tex`).
+
+- **Base, loaded once.** `KissInit.groovy`: `RuleSession.load("sales-rules", "rules/common.clp",
+  "rules/sales.clp")`. The first argument is a label services open the base by; the files (relative
+  to `src/main/backend`, or absolute) are read in order into one base. Several `load` lines make
+  several bases. A mistake in a file, a missing file and a missing jar are reported there, at
+  start-up. A change to a base file needs a restart.
+- **Rule files need no `deftemplate`.** The slots of each fact name are worked out from the rules.
+  Base facts go in `deffacts`; a file that asserts facts itself or calls `(reset)` is refused.
+  Comments are `;;`. Write a `deftemplate` only for a multislot, a type or a default.
+- **Session, one per request.** `RuleSession rules = RuleSession.open(db, "sales-rules")`, or
+  `RuleSession.open("sales-rules")` with no database. No `try`, no `close`: Kiss closes it when the
+  service or cron job ends.
+- **Facts.** `rules.add(db.fetchAll(...))` / `rules.add(db.fetchOne(...))` make each row a fact named
+  after its table (the table of the query's first column, so give a join a name:
+  `rules.add("order_line", rows)`), and return what they were given. `rules.add("request", [type:
+  "rush"])` adds a fact from a map. A column no rule uses is ignored; a column the rules use that
+  the row lacks is an error; in a map every key must be a slot the rules use. A name no rule uses is
+  ignored with a warning. null is nil; `java.sql.Date`/`LocalDate` become int YYYYMMDD and
+  `java.sql.Time`/`LocalTime` int HHMM; a `Timestamp` becomes an `Instant`; binary data is an error.
+- **Conclusions.** `rules.getFacts("hold")` runs the waiting rules and returns the facts of that
+  name as a `List<Map>`. Adding a fact runs no rule. `rules.fire()` runs them without asking for
+  facts. Rules do not write to the database; the service does.
+- **Kept in step.** For a session opened with `db`: `rec.update()` on an added record changes its
+  fact, `rec.delete()` removes it, `db.rollback()` puts the session back to the base facts (add the
+  rows again). A row changed any other way leaves its fact as it was.
+- **A service's own rules.** `rules.addRuleFile("rules/rush.clp")` or `rules.addRules(text)`, before
+  the session's first fact. They apply to that session only, and a changed file takes effect at the
+  next request, with no restart.
+- **Errors** are `RuleException` (unchecked). What a rule prints with `(printout t ...)` goes to
+  standard output (catalina.out).
+- **Tests:** `src/test/core/org/kissweb/rules/`. They skip themselves without the jar in `libs/`
+  (`unit-tests` bundles it when present). `RuleSessionPostgresTest` needs `-Dkiss.test.postgres=true`.
+- To remove the jar from an application: delete it from `libs/` and run `./bld clean` (a copy stays
+  in `work/exploded/WEB-INF/lib` otherwise).
+
+Two generic hooks were added for this and know nothing about rules:
+
+- `org.kissweb.database.ConnectionListener` (`Connection.addListener`/`removeListener`):
+  `recordUpdated(rec, changedColumns)`, `recordDeleted(rec)`, `rolledBack(conn)`, called after the
+  database operation. With no listener each call site is one null check.
+- `org.kissweb.RequestCleanup`: `add(AutoCloseable)` registers something to be closed when the
+  current request ends. `ProcessServlet.closeSession()` runs it before closing the connection (a
+  streaming service's list is closed when its stream ends), and `Cron` after each job.
+
 ## Database Record Insertion Pattern
 
 Rather than using SQL INSERT commands to insert records, always use the Kiss pattern:

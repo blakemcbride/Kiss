@@ -463,6 +463,70 @@ These utilities are located under the @code{src/main/core/org/kissweb} directory
 @code{DateTime.java}, @code{NumberFormat}, etc.  These utilities
 are documented in the JavaDocs.
 
+@section Business Rules
+
+@emph{Kiss} can hand decisions to a rule engine.  The rules are written
+in a text file, a web service gives the engine the rows they are about,
+and the engine gives back its conclusions.  Rules are run by
+@emph{Morendo}, a rule engine that understands the CLIPS rule language.
+
+Rules are optional.  They need the Morendo jar
+(@code{morendo-core-@var{version}.jar}) in the application's @code{libs}
+directory and Java 21 or later.  An application that does not use rules
+needs neither, and runs exactly as it does without them.
+
+@noindent
+The rules and facts common to every request are loaded once, in
+@code{KissInit.groovy}, under a label of your choosing:
+
+@example
+RuleSession.load("sales-rules", "rules/sales.clp")
+@end example
+
+@noindent
+A rule file is named relative to @code{src/main/backend}.  It needs no
+templates; the values of each kind of fact are worked out from the rules.
+Base facts are written in @code{deffacts}:
+
+@example
+(deffacts levels
+  (level (minimum 1000) (percent 5)))
+
+(defrule large-order
+  (level (minimum ?min) (percent ?p))
+  (orders (order_id ?id) (amount ?a&:(>= ?a ?min)))
+=>
+  (assert (discount (order_id ?id) (percent ?p))))
+@end example
+
+@noindent
+A web service opens a session on the base, adds the rows the rules are
+about, and asks for the conclusions:
+
+@example
+RuleSession rules = RuleSession.open(db, "sales-rules")
+
+rules.add(db.fetchAll("select * from orders where customer_id = ?", id))
+
+for (Map d : rules.getFacts("discount"))
+    ...
+@end example
+
+@noindent
+Each row becomes a fact named after its table, with its columns as the
+values.  @code{getFacts} runs the rules and returns the facts of the
+given name as a list of maps.  Rules do not write to the database; the
+service does.  The session is private to the request, and Kiss closes it
+when the service ends.
+
+A record that was added and is then updated or deleted changes or removes
+its fact, and a rollback puts the session back to the base facts.  A
+service can add rules of its own to its session with @code{addRuleFile},
+before its first fact; such a file can be changed while the server runs.
+
+See the class @code{org.kissweb.rules.RuleSession} for documentation,
+and the chapter @emph{Business Rules} of the book for a full explanation.
+
 @section Global Logout Handler
 
 @emph{Kiss} provides a mechanism to execute custom code whenever a user

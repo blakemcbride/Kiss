@@ -33,7 +33,7 @@ ul.mark-bullet {list-style-type: disc}
 <div class="chapter-level-extent" id="SQL-Query-Generator">
 <div class="nav-panel">
 <p>
-Next: <a href="Command-Line-Utility.html" accesskey="n" rel="next">Command Line Utility</a>, Previous: <a href="Back_002dend-API.html" accesskey="p" rel="prev">Back-end API</a>, Up: <a href="index.html" accesskey="u" rel="up">Kiss Getting Started Guide (August 1, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
+Next: <a href="Command-Line-Utility.html" accesskey="n" rel="next">Command Line Utility</a>, Previous: <a href="Back_002dend-API.html" accesskey="p" rel="prev">Back-end API</a>, Up: <a href="index.html" accesskey="u" rel="up">Kiss Getting Started Guide (December 12, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
 </div>
 <hr>
 
@@ -322,6 +322,13 @@ caching.
 <dd><p>Fluent query builder: SELECT, WHERE, ORDER BY, GROUP BY, HAVING,
 explicit joins, aggregate helpers, build, and execute methods.
 </p></dd>
+<dt><code class="code">src/main/core/org/kissweb/database/SortBuilder.java</code></dt>
+<dd><p>Maps client-sent sort keys to fixed SQL ORDER BY expressions (nulls last in
+both directions, per-database SQL, optional joins, rejected-key report), so
+client text never reaches SQL.  Used with the AGGrid <code class="code">setServerSort</code>
+and <code class="code">setSortIndicators</code> methods.  Tests are in
+<code class="code">src/test/core/org/kissweb/database/SortBuilderTest.java</code>.
+</p></dd>
 <dt><code class="code">src/test/core/org/kissweb/database/QueryBuilderTest.java</code></dt>
 <dd><p>108 unit tests covering all functionality.
 </p></dd>
@@ -334,7 +341,7 @@ explicit joins, aggregate helpers, build, and execute methods.
 <hr>
 <div class="nav-panel">
 <p>
-Next: <a href="Command-Line-Utility.html">Command Line Utility</a>, Previous: <a href="Back_002dend-API.html">Back-end API</a>, Up: <a href="index.html">Kiss Getting Started Guide (August 1, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
+Next: <a href="Command-Line-Utility.html">Command Line Utility</a>, Previous: <a href="Back_002dend-API.html">Back-end API</a>, Up: <a href="index.html">Kiss Getting Started Guide (December 12, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
 </div>
 
 

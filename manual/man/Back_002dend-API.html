@@ -33,7 +33,7 @@ ul.mark-bullet {list-style-type: disc}
 <div class="chapter-level-extent" id="Back_002dend-API">
 <div class="nav-panel">
 <p>
-Next: <a href="SQL-Query-Generator.html" accesskey="n" rel="next">SQL Query Generator</a>, Previous: <a href="Front_002dend-API.html" accesskey="p" rel="prev">Front-end API</a>, Up: <a href="index.html" accesskey="u" rel="up">Kiss Getting Started Guide (August 1, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
+Next: <a href="SQL-Query-Generator.html" accesskey="n" rel="next">SQL Query Generator</a>, Previous: <a href="Front_002dend-API.html" accesskey="p" rel="prev">Front-end API</a>, Up: <a href="index.html" accesskey="u" rel="up">Kiss Getting Started Guide (December 12, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
 </div>
 <hr>
 
@@ -122,7 +122,8 @@ coverage with worked examples.
 <li><a href="#JSON" accesskey="3">JSON</a></li>
 <li><a href="#Large-Language-Models" accesskey="4">Large Language Models</a></li>
 <li><a href="#Utilities-1" accesskey="5">Utilities</a></li>
-<li><a href="#Global-Logout-Handler" accesskey="6">Global Logout Handler</a></li>
+<li><a href="#Business-Rules" accesskey="6">Business Rules</a></li>
+<li><a href="#Global-Logout-Handler" accesskey="7">Global Logout Handler</a></li>
 </ul>
 <div class="section-level-extent" id="Database-API">
 <h3 class="section"><span>6.1 Database API<a class="copiable-link" href="#Database-API"> &para;</a></span></h3>
@@ -565,8 +566,70 @@ These utilities are located under the <code class="code">src/main/core/org/kissw
 are documented in the JavaDocs.
 </p>
 </div>
+<div class="section-level-extent" id="Business-Rules">
+<h3 class="section"><span>6.6 Business Rules<a class="copiable-link" href="#Business-Rules"> &para;</a></span></h3>
+
+<p><em class="emph">Kiss</em> can hand decisions to a rule engine.  The rules are written
+in a text file, a web service gives the engine the rows they are about,
+and the engine gives back its conclusions.  Rules are run by
+<em class="emph">Morendo</em>, a rule engine that understands the CLIPS rule language.
+</p>
+<p>Rules are optional.  They need the Morendo jar
+(<code class="code">morendo-core-<var class="var">version</var>.jar</code>) in the application&rsquo;s <code class="code">libs</code>
+directory and Java 21 or later.  An application that does not use rules
+needs neither, and runs exactly as it does without them.
+</p>
+<p>The rules and facts common to every request are loaded once, in
+<code class="code">KissInit.groovy</code>, under a label of your choosing:
+</p>
+<div class="example">
+<pre class="example-preformatted">RuleSession.load(&quot;sales-rules&quot;, &quot;rules/sales.clp&quot;)
+</pre></div>
+
+<p>A rule file is named relative to <code class="code">src/main/backend</code>.  It needs no
+templates; the values of each kind of fact are worked out from the rules.
+Base facts are written in <code class="code">deffacts</code>:
+</p>
+<div class="example">
+<pre class="example-preformatted">(deffacts levels
+  (level (minimum 1000) (percent 5)))
+
+(defrule large-order
+  (level (minimum ?min) (percent ?p))
+  (orders (order_id ?id) (amount ?a&amp;:(&gt;= ?a ?min)))
+=&gt;
+  (assert (discount (order_id ?id) (percent ?p))))
+</pre></div>
+
+<p>A web service opens a session on the base, adds the rows the rules are
+about, and asks for the conclusions:
+</p>
+<div class="example">
+<pre class="example-preformatted">RuleSession rules = RuleSession.open(db, &quot;sales-rules&quot;)
+
+rules.add(db.fetchAll(&quot;select * from orders where customer_id = ?&quot;, id))
+
+for (Map d : rules.getFacts(&quot;discount&quot;))
+    ...
+</pre></div>
+
+<p>Each row becomes a fact named after its table, with its columns as the
+values.  <code class="code">getFacts</code> runs the rules and returns the facts of the
+given name as a list of maps.  Rules do not write to the database; the
+service does.  The session is private to the request, and Kiss closes it
+when the service ends.
+</p>
+<p>A record that was added and is then updated or deleted changes or removes
+its fact, and a rollback puts the session back to the base facts.  A
+service can add rules of its own to its session with <code class="code">addRuleFile</code>,
+before its first fact; such a file can be changed while the server runs.
+</p>
+<p>See the class <code class="code">org.kissweb.rules.RuleSession</code> for documentation,
+and the chapter <em class="emph">Business Rules</em> of the book for a full explanation.
+</p>
+</div>
 <div class="section-level-extent" id="Global-Logout-Handler">
-<h3 class="section"><span>6.6 Global Logout Handler<a class="copiable-link" href="#Global-Logout-Handler"> &para;</a></span></h3>
+<h3 class="section"><span>6.7 Global Logout Handler<a class="copiable-link" href="#Global-Logout-Handler"> &para;</a></span></h3>
 
 <p><em class="emph">Kiss</em> provides a mechanism to execute custom code whenever a user
 logs out (manually or due to inactivity timeout).  The handler is
@@ -600,7 +663,7 @@ the JavaDocs.
 <hr>
 <div class="nav-panel">
 <p>
-Next: <a href="SQL-Query-Generator.html">SQL Query Generator</a>, Previous: <a href="Front_002dend-API.html">Front-end API</a>, Up: <a href="index.html">Kiss Getting Started Guide (August 1, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
+Next: <a href="SQL-Query-Generator.html">SQL Query Generator</a>, Previous: <a href="Front_002dend-API.html">Front-end API</a>, Up: <a href="index.html">Kiss Getting Started Guide (December 12, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
 </div>
 
 
