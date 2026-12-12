@@ -54,6 +54,10 @@ KISS also provides the following integrations with external systems.
 * **MCP Client** — consume tools from a remote MCP server, with optional OAuth 2.1 authentication.
 * **Embeddings Database** — vector storage for retrieval-augmented generation (RAG).
 
+### Business Rules
+
+* **Rule Engine (optional)** — state business decisions as rules instead of code.  Rules are written in the CLIPS language and run by the [Morendo](https://github.com/blakemcbride/morendo) rule engine.  A rule base is loaded once at start-up; a web service opens a private rule session, adds the rows the rules are about straight from its queries, and reads back the conclusions.  Rule files need no templates, facts follow the records that are updated or deleted, and a service's own rule files can be changed while the server runs.  Needs only the Morendo jar in `libs` and Java 21; without it Kiss runs exactly as before.
+
 ### Security
 
 * **OAuth 2.1 Resource Server** — validate bearer tokens from any OAuth 2.1 / OpenID Connect authorization server (Auth0, Okta, Keycloak, etc.); MCP servers are automatically protected when configured.  See [OAuth.md](OAuth.md).

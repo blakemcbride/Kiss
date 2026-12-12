@@ -65,7 +65,7 @@ final class MorendoEngine {
             unavailable = "Rules need Java 21 or later; this is Java " + System.getProperty("java.version") + ".";
         } catch (NoSuchMethodException e) {
             unavailable = "The Morendo jar is too old for Kiss rules (it lacks " + e.getMessage()
-                    + "); use Morendo 3.3.0 or later.";
+                    + "); use Morendo 3.4.0 or later.";
         } catch (LinkageError e) {
             unavailable = "The Morendo jar could not be loaded: " + e;
         }

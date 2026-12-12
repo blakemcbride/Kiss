@@ -22,6 +22,8 @@ This appendix provides lookup tables for the most commonly used Kiss APIs.  For 
 \texttt{newQueryBuilder()} & Create QueryBuilder with auto-joins. \\
 \texttt{commit()} & Commit current transaction. \\
 \texttt{rollback()} & Rollback current transaction. \\
+\texttt{addListener(l)} & Register a \texttt{ConnectionListener} \texttt{l}, told of record updates, deletes and rollbacks. \\
+\texttt{removeListener(l)} & Remove a registered listener. \\
 \texttt{getSchemaGraph()} & Get or build the SchemaGraph. \\
 \texttt{getDBType()} & Get the database type. \\
 \bottomrule
@@ -161,6 +163,47 @@ This appendix provides lookup tables for the most commonly used Kiss APIs.  For 
 \texttt{getEdges(table)} & Get all edges for a table. \\
 \texttt{saveToFile(path)} & Serialize to file. \\
 \texttt{loadFromFile(path)} & Deserialize from file. \\
+\bottomrule
+\end{longtable}
+
+\section{RuleSession}
+\label{sec:api-rulesession}
+
+Business rules (Chapter~\ref{ch:rules}).  The class is \texttt{org.kissweb.rules.RuleSession}; its errors are \texttt{RuleException}.  The first four methods are static.
+
+\begin{longtable}{P{4.8cm}P{5.7cm}}
+\toprule
+\textbf{Method} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{load(label, files...)} & Load a rule base under a label, at start-up (\texttt{KissInit.groovy}). \\
+\texttt{isAvailable()} & True if rules can be used (Morendo jar present, Java 21). \\
+\texttt{open(db, label)} & Open a session on a base; it follows the connection's records. \\
+\texttt{open(label)} & Open a session with no database. \\
+\texttt{addRuleFile(file)} & Add the session's own rules from a file, before its first fact. \\
+\texttt{addRules(text)} & Add the session's own rules as text, before its first fact. \\
+\texttt{add(rows)} & Add a Record or a List of Records as facts named after their table; returns what was given. \\
+\texttt{add(name, rows)} & Add Records, or a Map, as facts of the given name; returns what was given. \\
+\texttt{getFacts(name)} & Run the waiting rules; return the facts of a name as a List of Maps. \\
+\texttt{fire()} & Run the waiting rules; return how many ran. \\
+\texttt{fire(max)} & Run at most \texttt{max} waiting rules. \\
+\texttt{getEngine()} & The session's Morendo engine. \\
+\texttt{close()} & Close early; Kiss closes the session when the request ends. \\
+\bottomrule
+\end{longtable}
+
+\section{RequestCleanup}
+\label{sec:api-requestcleanup}
+
+\texttt{org.kissweb.RequestCleanup} closes things when the current web service call or cron job ends, however it ends.  All methods are static.
+
+\begin{longtable}{P{4.8cm}P{5.7cm}}
+\toprule
+\textbf{Method} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{add(resource)} & Register an \texttt{AutoCloseable} to be closed when the request ends. \\
+\texttt{remove(resource)} & Take back one that the program has closed itself. \\
 \bottomrule
 \end{longtable}
 
