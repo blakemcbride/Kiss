@@ -243,6 +243,9 @@ public class Cron {
                     methp.invoke(null, param); // run job
                     ok = true;
                 } finally {
+                    // Close what the job registered for its length, before its database
+                    // connection is released.  Nothing is registered in the normal case.
+                    RequestCleanup.run();
                     if (ok)
                         success.accept(param);
                     else

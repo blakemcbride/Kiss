@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.io.OutputStreamWriter;
@@ -51,6 +52,8 @@ public class ProcessServlet implements Runnable {
     /** The PrintWriter for streaming text content. */
     private PrintWriter streamWriter = null;
     private static final ThreadLocal<ProcessServlet> instance = new ThreadLocal<>();
+    /** What a streaming service registered with RequestCleanup, kept until its stream ends. */
+    private List<AutoCloseable> deferredCleanups;
     private JSONObject injson;
     private JSONObject outjson;
 
@@ -83,6 +86,9 @@ public class ProcessServlet implements Runnable {
             // Defer cleanup if SSE streaming is ongoing – endSSEStream() will handle it.
             if (!sseStreamingMode) {
                 closeSession();
+            } else {
+                // the stream may end on another thread: its cleanups go with the request
+                deferredCleanups = RequestCleanup.detach();
             }
         }
     }
@@ -1059,6 +1065,14 @@ public class ProcessServlet implements Runnable {
 
     private void closeSession() {
         instance.remove();
+
+        // Close what the service registered for the length of the request, before the
+        // database connection goes.  Nothing is registered in the normal case.
+        RequestCleanup.run();
+        if (deferredCleanups != null) {
+            RequestCleanup.run(deferredCleanups);
+            deferredCleanups = null;
+        }
         
         // Clean up streaming resources
         if (sseStreamingMode && streamWriter != null) {
