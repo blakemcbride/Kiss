@@ -6,6 +6,7 @@ import org.kissweb.json.JSONArray;
 import org.kissweb.json.JSONObject;
 import org.kissweb.oauth.BearerTokenValidator;
 import org.kissweb.oauth.OAuthConfig;
+import org.kissweb.restServer.MainServlet;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -154,6 +155,25 @@ public abstract class MCPServerBase extends RestServerBase {
     }
 
     /**
+     * The largest request body accepted, in bytes.  The default is the
+     * {@code MCPMaxRequestBytes} setting in {@code application.ini}, or
+     * 64 MiB.  Override for a server that needs a different limit.
+     *
+     * @return the limit; 0 or less means unlimited
+     */
+    protected long getMaxRequestBytes() {
+        final Object setting = MainServlet.getEnvironment("MCPMaxRequestBytes");
+        if (setting != null && !setting.toString().trim().isEmpty()) {
+            try {
+                return Long.parseLong(setting.toString().trim());
+            } catch (NumberFormatException e) {
+                logger.warn("MCPMaxRequestBytes is not a number: " + setting);
+            }
+        }
+        return 64L * 1024 * 1024;
+    }
+
+    /**
      * Build the capabilities object returned during <code>initialize</code>.  The default declares
      * the <code>tools</code> capability with <code>listChanged: false</code>.  Override to add
      * <code>resources</code>, <code>prompts</code>, etc.
@@ -205,7 +225,19 @@ public abstract class MCPServerBase extends RestServerBase {
         if (!authenticate(request, response))
             return;
 
-        final JSONObject req = getBodyJson(request);
+        JSONObject req;
+        try {
+            req = getBodyJson(request, getMaxRequestBytes());
+        } catch (RequestTooLargeException e) {
+            logger.warn("Refused an MCP request: " + e.getMessage());
+            response.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+            sendError(response, null, ERR_INVALID_REQUEST, "Invalid Request: the request is too large");
+            return;
+        } catch (RuntimeException e) {
+            logger.warn("Unparsable MCP request body", e);
+            sendError(response, null, ERR_PARSE, "Parse error: invalid JSON");
+            return;
+        }
         if (req == null) {
             sendError(response, null, ERR_PARSE, "Parse error: expected application/json body");
             return;
@@ -215,8 +247,16 @@ public abstract class MCPServerBase extends RestServerBase {
         // A request that omits "id" is a notification: it expects no response.
         final boolean isNotification = !req.has("id");
         final Object id = req.opt("id");
-        final String method = req.getString("method", null);
-        final JSONObject params = req.getJSONObject("params", true);
+        final String method;
+        final JSONObject params;
+        try {
+            method = req.getString("method", null);
+            params = req.getJSONObject("params", true);
+        } catch (RuntimeException e) {
+            logger.warn("Malformed MCP request", e);
+            sendError(response, id, ERR_INVALID_REQUEST, "Invalid Request");
+            return;
+        }
 
         if (method == null) {
             sendError(response, id, ERR_INVALID_REQUEST, "Invalid Request: missing method");
@@ -253,7 +293,8 @@ public abstract class MCPServerBase extends RestServerBase {
             setResponse(response, reply);
         } catch (Exception e) {
             logger.error("MCP error handling " + method, e);
-            sendError(response, id, ERR_INTERNAL, "Internal error: " + e.getMessage());
+            // The detail stays in the log; it may describe the server's internals.
+            sendError(response, id, ERR_INTERNAL, "Internal error");
         }
     }
 

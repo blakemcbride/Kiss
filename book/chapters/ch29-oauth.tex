@@ -88,6 +88,8 @@ Most authorization servers publish their issuer URL with a path component (Auth0
 
 The default \texttt{authenticate()} method in \texttt{MCPServerBase}\index{MCPServerBase} consults \texttt{OAuthConfig}.  If OAuth is configured, it validates the bearer token; if not, it allows the request (the historical default).  So once \texttt{OAuthAuthorizationServer} is set, \emph{every} MCP servlet --- including \texttt{MCPServerExample} and any subclass you write --- starts requiring valid bearer tokens without a single line of Java being touched.
 
+The request body must be \texttt{application/json}; parameters such as \texttt{charset} are accepted.  An unexpected exception from a tool is logged, and the caller receives only \texttt{Internal error}.  A body larger than \texttt{MCPMaxRequestBytes} (default 64~MiB; 0 means unlimited) is refused with HTTP 413; override \texttt{getMaxRequestBytes()} for one server.
+
 The behavior matrix:
 
 \begin{description}[style=nextline]

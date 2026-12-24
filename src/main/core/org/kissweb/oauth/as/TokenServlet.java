@@ -131,6 +131,11 @@ public class TokenServlet extends HttpServlet {
             error(response, 400, "invalid_grant", "PKCE code_verifier does not match code_challenge");
             return;
         }
+        final String allowList = AuthorizationServerConfig.get().getRedirectUriAllowList();
+        if (allowList != null && !RedirectUris.isUsable(authCode.getRedirectUri(), allowList)) {
+            error(response, 400, "invalid_grant", "The client is no longer approved");
+            return;
+        }
 
         // All checks passed --- mint tokens.
         issueTokens(response, client, authCode.getUser(), authCode.getScopes(),
@@ -145,6 +150,7 @@ public class TokenServlet extends HttpServlet {
                                     HttpServletResponse response) throws IOException {
         final ClientAuth auth = authenticateClient(request);
         if (auth.error != null) {
+            revokeIfClientIsGone(request.getParameter("refresh_token"), auth.clientId);
             error(response, 401, "invalid_client", auth.error);
             return;
         }
@@ -169,16 +175,17 @@ public class TokenServlet extends HttpServlet {
             // The legitimate client should never see a rotated token again.
             // Treat this as evidence of theft: revoke the entire family and
             // force re-authentication.
-            try {
-                store.revokeFamily(existing.getFamilyId());
-            } catch (IOException e) {
-                logger.error("Failed to revoke refresh-token family on reuse detection", e);
-            }
+            revoke(existing.getFamilyId());
             error(response, 400, "invalid_grant", "Refresh token has been rotated; family revoked");
             return;
         }
         if (!client.getClientId().equals(existing.getClientId())) {
             error(response, 400, "invalid_grant", "Refresh token was issued to a different client");
+            return;
+        }
+        if (!RedirectUris.isApproved(client, AuthorizationServerConfig.get().getRedirectUriAllowList())) {
+            revoke(existing.getFamilyId());
+            error(response, 400, "invalid_grant", "The client is no longer approved");
             return;
         }
 
@@ -220,6 +227,15 @@ public class TokenServlet extends HttpServlet {
                 null);
         try {
             store.rotate(existing.getJti(), successor);
+        } catch (RefreshTokenStore.AlreadyRotatedException e) {
+            // Another request consumed the token first: that is reuse.
+            revoke(existing.getFamilyId());
+            error(response, 400, "invalid_grant", "Refresh token has been rotated; family revoked");
+            return;
+        } catch (IllegalStateException e) {
+            logger.warn("Refresh token vanished before rotation: " + e.getMessage());
+            error(response, 400, "invalid_grant", "Refresh token is unknown");
+            return;
         } catch (IOException e) {
             logger.error("Failed to rotate refresh token", e);
             error(response, 500, "server_error", "Could not persist refresh token rotation");
@@ -229,6 +245,23 @@ public class TokenServlet extends HttpServlet {
         final String accessToken = TokenIssuer.issueAccessToken(existing.getUser(),
                 client.getClientId(), scopes, audience);
         writeSuccess(response, accessToken, newRefreshValue, scopes);
+    }
+
+    private static void revoke(String familyId) {
+        try {
+            RefreshTokenStore.get().revokeFamily(familyId);
+        } catch (IOException e) {
+            logger.error("Failed to revoke a refresh-token family", e);
+        }
+    }
+
+    /** A token presented for a client that is no longer registered is revoked. */
+    private static void revokeIfClientIsGone(String refreshValue, String clientId) {
+        if (refreshValue == null || clientId == null || ClientStore.get().get(clientId) != null)
+            return;
+        final RefreshToken token = RefreshTokenStore.get().get(refreshValue);
+        if (token != null && clientId.equals(token.getClientId()))
+            revoke(token.getFamilyId());
     }
 
     // ==================================================================
@@ -314,6 +347,8 @@ public class TokenServlet extends HttpServlet {
     private static final class ClientAuth {
         final RegisteredClient client;
         final String           error;
+        /** The client id claimed, set when that client does not exist. */
+        String                 clientId;
         ClientAuth(RegisteredClient client, String error) {
             this.client = client;
             this.error  = error;
@@ -355,8 +390,11 @@ public class TokenServlet extends HttpServlet {
         if (clientId == null || clientId.isEmpty())
             return new ClientAuth(null, "client_id is required");
         final RegisteredClient client = ClientStore.get().get(clientId);
-        if (client == null)
-            return new ClientAuth(null, "Unknown client: " + clientId);
+        if (client == null) {
+            final ClientAuth unknown = new ClientAuth(null, "Unknown client: " + clientId);
+            unknown.clientId = clientId;
+            return unknown;
+        }
 
         if (client.isPublicClient()) {
             if (clientSecret != null && !clientSecret.isEmpty())

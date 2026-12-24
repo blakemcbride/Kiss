@@ -370,6 +370,8 @@ The authorization server lives in `org.kissweb.oauth.as` and exposes five endpoi
 
 **Grant types supported:** `authorization_code`, `refresh_token`.
 **Response types supported:** `code`.
+**Browser binding:** each sign-in sets an HttpOnly, SameSite=Lax cookie that every later step must present.
+
 **PKCE methods supported:** `S256` only (`plain` rejected per OAuth 2.1).
 **Token endpoint auth methods:** `client_secret_basic`, `client_secret_post`, `none`.
 **Signing algorithm:** RS256 (single RSA-2048 key, generated and persisted on first start).
@@ -393,7 +395,15 @@ OAuthRefreshTokenTtlSeconds   = 2592000    # 30 days
 OAuthAuthCodeTtlSeconds       = 60         # 1 minute
 OAuthPruneIntervalSeconds     = 900        # 15 minutes
 OAuthAllowDynamicRegistration = true       # required for MCP
-OAuthSessionTtlSeconds        = 1800       # AS login session cookie
+OAuthSessionTtlSeconds        = 1800       # AS login session cookie; 0 = always ask for credentials
+OAuthRedirectUriAllowList     =            # unset = any; see Redirect URI Rules
+OAuthRegistrationLimitPerHour = 100        # per connection address; 0 = unlimited
+OAuthSecondFactorMaxAttempts  = 5          # code entries per sign-in
+OAuthSecondFactorCodeTtlSeconds = 600      # lifetime of a sign-in code
+OAuthMaxPendingSignIns        = 10000      # also sessions and codes; 0 = unlimited
+OAuthMaxPendingSignInsPerAddress = 100     # the same per connection address
+OAuthMaxRegisteredClients     = 10000      # dynamic registration stops here
+OAuthUnusedClientTtlSeconds   = 604800     # never-used registrations; 0 = keep
 OAuthKeyId                    = kiss-key-1 # JWT kid header
 ```
 
@@ -493,6 +503,46 @@ Both use simple `{placeholder}` substitution.  Supported placeholders:
 | `{errorBlock}`   | login, consent     | Error `<div>` (empty when there's nothing to show)             |
 
 Both forms must POST back to `/oauth/authorize` with a hidden `stage=login` or `stage=consent` and the `flow` id.  See the defaults in `AuthorizationServlet.java` for a working template.
+
+## Second Sign-In Step (`SecondFactorProvider`)
+
+Optional.  Register an implementation and a one-time code is required between the password and the consent page; register none and nothing changes.
+
+```java
+public interface SecondFactorProvider {
+    void deliverCode(AuthenticatedUser user, String code, String remoteAddress);
+    default boolean concealPasswordResult() { return true; }
+    default void codeRejected(AuthenticatedUser user, String remoteAddress) { }
+}
+```
+
+```groovy
+AsExtensions.setSecondFactorProvider({ user, code, address -> MyMail.sendCode(user.subject, code) } as SecondFactorProvider)
+```
+
+Kiss generates the six-digit code, keeps only a salted hash, expires it, accepts it once, and ends the sign-in after too many wrong entries.  `deliverCode` runs on a background thread, so the response time does not show whether a code was sent.  With `concealPasswordResult()` true, a wrong password also leads to the code page, where no code works.  The limits are per sign-in; limits per user or per address across sign-ins belong in the application (`authenticate` with the request, `deliverCode`, `codeRejected`).
+
+## Redirect URI Rules
+
+Registration always refuses a redirect URI that is relative or malformed, has a fragment or user information, uses `javascript:`, `data:`, `vbscript:`, `file:`, `blob:` or `about:`, or uses `http` for anything but a loopback address.
+
+`OAuthRedirectUriAllowList` restricts further.  An entry is an exact URI, or a path prefix ending in `/*`.  Scheme, host, port and path are compared after parsing.  A prefix match refuses queries, percent-encoding, `;`, backslashes, and empty or dot path segments.  The list is checked at registration and again at `/oauth/authorize`; refresh tokens already issued are not affected.
+
+Registration also limits the request size (16 KB), the number of redirect URIs (10), their length (2000), the client name (256), and the requests per address per hour.  The address is `request.getRemoteAddr()`; behind a proxy that does not pass the client address, all clients share one allowance.
+
+## Limits and Client Lifetime
+
+Pending sign-ins, login sessions and authorization codes are held in memory and capped, in total and per connection address (an IPv6 address counts with its /64).  Expired entries are dropped first.  At a cap the new one is refused and nothing under way is displaced; at the session cap the sign-in proceeds without a session.  `state` is limited to 4096 characters, `scope` and `resource` to 2048, `nonce` to 512 and `code_challenge` to 128.  Behind a proxy that does not pass the client address, all users share the per-address allowance.
+
+A dynamic registration that never completes a sign-in is removed after `OAuthUnusedClientTtlSeconds`, unless it holds a live refresh token.  Clients registered by `ClientStore.register`, and those from a database written by an earlier version, are never removed automatically.
+
+## Removing or Unapproving a Client
+
+`ClientStore.remove` deletes the client and its refresh tokens.  A client with no redirect URI on `OAuthRedirectUriAllowList` is refused at the token endpoint and its token family is revoked.  When the authorization and resource servers are the same application, `BearerTokenValidator` also refuses such a client's access tokens at once (with a list set, a token whose `client_id` is not a registered client is refused too).  A separate resource server accepts them until they expire.
+
+## MCP Request Size
+
+`MCPServerBase` reads at most `MCPMaxRequestBytes` (default 64 MiB; 0 = unlimited), with or without a `Content-Length`, and answers HTTP 413 with a JSON-RPC error.  Override `getMaxRequestBytes()` for one server.  `RestServerBase` has no default limit; use `getBodyJson(request, maxBytes)`, `getBodyString(request, maxBytes)` or `getBodyBinary(request, maxBytes)`.
 
 ## Endpoints
 

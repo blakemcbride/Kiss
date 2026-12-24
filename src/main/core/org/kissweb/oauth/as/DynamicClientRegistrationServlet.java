@@ -59,6 +59,19 @@ public class DynamicClientRegistrationServlet extends HttpServlet {
     private static final Set<String> ALLOWED_AUTH_METHODS = new HashSet<>(Arrays.asList(
             "none", "client_secret_basic", "client_secret_post"));
 
+    /** Largest registration request accepted, in characters. */
+    static final int MAX_BODY_CHARS = 16 * 1024;
+    static final int MAX_REDIRECT_URIS = 10;
+    static final int MAX_REDIRECT_URI_CHARS = 2000;
+    static final int MAX_CLIENT_NAME_CHARS = 256;
+
+    private static final RateLimiter limiter = new RateLimiter(3600, 10_000);
+
+    /** Forget all registration counts.  Intended for tests. */
+    static void resetRateLimit() {
+        limiter.clear();
+    }
+
     /** Default constructor for servlet container instantiation. */
     public DynamicClientRegistrationServlet() { }
 
@@ -70,9 +83,22 @@ public class DynamicClientRegistrationServlet extends HttpServlet {
             return;
         }
 
+        // Keyed on the connection address: forwarded-for headers can be forged.
+        if (!limiter.allow(RateLimiter.addressKey(request.getRemoteAddr()), cfg.getRegistrationLimitPerHour())) {
+            response.setHeader("Retry-After", "3600");
+            error(response, 429, "temporarily_unavailable",
+                    "Too many registrations from this address");
+            return;
+        }
+
         final JSONObject in;
         try {
-            in = readJsonBody(request);
+            final String body = readBody(request);
+            if (body == null) {
+                error(response, 413, "invalid_client_metadata", "Request body is too large");
+                return;
+            }
+            in = new JSONObject(body);
         } catch (RuntimeException e) {
             error(response, HttpServletResponse.SC_BAD_REQUEST, "invalid_client_metadata",
                     "Request body is not valid JSON");
@@ -85,14 +111,27 @@ public class DynamicClientRegistrationServlet extends HttpServlet {
                     "At least one redirect_uri is required");
             return;
         }
+        if (redirectUris.size() > MAX_REDIRECT_URIS) {
+            error(response, HttpServletResponse.SC_BAD_REQUEST, "invalid_redirect_uri",
+                    "No more than " + MAX_REDIRECT_URIS + " redirect_uris are accepted");
+            return;
+        }
         // OAuth 2.1 forbids open redirectors and wildcard matching: every
         // URI must be an absolute, opaque string with no fragment.
         for (String uri : redirectUris) {
-            if (uri.contains("#")) {
+            final String problem = uri.length() > MAX_REDIRECT_URI_CHARS ? "is too long"
+                    : RedirectUris.registrationProblem(uri, cfg.getRedirectUriAllowList());
+            if (problem != null) {
+                logger.warn("Refused client registration: redirect_uri " + problem);
                 error(response, HttpServletResponse.SC_BAD_REQUEST, "invalid_redirect_uri",
-                        "redirect_uri must not contain a fragment: " + uri);
+                        "redirect_uri " + problem);
                 return;
             }
+        }
+        if (in.getString("client_name", "").length() > MAX_CLIENT_NAME_CHARS) {
+            error(response, HttpServletResponse.SC_BAD_REQUEST, "invalid_client_metadata",
+                    "client_name is too long");
+            return;
         }
 
         final String authMethod = in.getString("token_endpoint_auth_method", "client_secret_basic");
@@ -134,7 +173,13 @@ public class DynamicClientRegistrationServlet extends HttpServlet {
                 clientId, clientSecretHash, clientName, redirectUris,
                 scopes, grantTypes, System.currentTimeMillis() / 1000L);
         try {
-            ClientStore.get().register(client);
+            if (!ClientStore.get().registerDynamic(client, cfg.getMaxRegisteredClients(),
+                    cfg.getUnusedClientTtlSeconds())) {
+                logger.warn("Refused client registration: " + cfg.getMaxRegisteredClients() + " clients are registered");
+                error(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "temporarily_unavailable",
+                        "This server cannot accept more client registrations");
+                return;
+            }
         } catch (IOException e) {
             logger.error("Failed to persist DCR client", e);
             error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "server_error",
@@ -167,15 +212,19 @@ public class DynamicClientRegistrationServlet extends HttpServlet {
 
     // ------------------------------------------------------------------
 
-    private static JSONObject readJsonBody(HttpServletRequest request) throws IOException {
+    /** The request body, or null if it exceeds {@link #MAX_BODY_CHARS}. */
+    private static String readBody(HttpServletRequest request) throws IOException {
         final StringBuilder sb = new StringBuilder();
         try (BufferedReader r = request.getReader()) {
             final char[] buf = new char[1024];
             int n;
-            while ((n = r.read(buf)) != -1)
+            while ((n = r.read(buf)) != -1) {
                 sb.append(buf, 0, n);
+                if (sb.length() > MAX_BODY_CHARS)
+                    return null;
+            }
         }
-        return new JSONObject(sb.toString());
+        return sb.toString();
     }
 
     private static List<String> readStringArray(JSONObject in, String key) {

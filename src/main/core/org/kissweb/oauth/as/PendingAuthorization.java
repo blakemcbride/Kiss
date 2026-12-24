@@ -29,6 +29,25 @@ final class PendingAuthorization {
     /** Set after the user logs in (so consent stage can read who's approving). */
     volatile AuthenticatedUser authenticatedUser;
 
+    /** Secret held by the cookie of the browser that started the flow. */
+    final String browserToken;
+    /** Connection address that started the flow, for the per-address cap. */
+    final String address;
+    /** When the flow stops being usable (Unix epoch seconds). */
+    volatile long expiresAtEpochSeconds;
+
+    //  Second sign-in step.  All guarded by the monitor of this object.
+
+    /** True from the password step until the code step passes. */
+    boolean            awaitingCode;
+    /** The user whose password was accepted, or null if it was not. */
+    AuthenticatedUser  codeUser;
+    /** Salted hash of the one-time code. */
+    byte[]             codeHash;
+    byte[]             codeSalt;
+    long               codeExpiresAtEpochSeconds;
+    int                codeAttempts;
+
     PendingAuthorization(String flowId,
                          String clientId,
                          String redirectUri,
@@ -37,7 +56,10 @@ final class PendingAuthorization {
                          String state,
                          String codeChallenge,
                          String codeChallengeMethod,
-                         String nonce) {
+                         String nonce,
+                         String browserToken,
+                         String address,
+                         long lifetimeSeconds) {
         this.flowId                = flowId;
         this.clientId              = clientId;
         this.redirectUri           = redirectUri;
@@ -48,5 +70,8 @@ final class PendingAuthorization {
         this.codeChallengeMethod   = codeChallengeMethod;
         this.nonce                 = nonce;
         this.createdAtEpochSeconds = System.currentTimeMillis() / 1000L;
+        this.browserToken          = browserToken;
+        this.address               = address;
+        this.expiresAtEpochSeconds = createdAtEpochSeconds + lifetimeSeconds;
     }
 }

@@ -56,14 +56,23 @@ The SQLite file is created and its schema initialized automatically on first sta
 
 The AS will refuse to issue tokens until the application provides a {\nopagebreak}\texttt{UserAuthenticator}\index{UserAuthenticator}.  This is the one piece of the AS that cannot be generic: the credential check inevitably knows your user table schema, your LDAP layout, or your IdP's API.
 
-The interface has one method:
+The interface has one method to implement:
 
 \begin{lstlisting}[style=java]
 public interface UserAuthenticator {
     AuthenticatedUser authenticate(String username,
         String password);
+
+    // Optional: override to see the login request.
+    default AuthenticatedUser authenticate(String username,
+        String password, HttpServletRequest request) {
+        return authenticate(username, password);
+    }
 }
 \end{lstlisting}
+
+\noindent
+The server calls the second form; override it to limit failed sign-ins by address.  Use \texttt{request.get\-Remote\-Addr()}, not \texttt{X-Forwarded-For}, which a caller can forge.
 
 \noindent
 Return an \texttt{AuthenticatedUser}\index{AuthenticatedUser} on success --- carrying the user's subject identifier and an optional bag of extra claims that the framework will copy onto every access token issued for this user.  Return \texttt{null} on any kind of failure: bad credentials, locked account, user store unreachable.  Never throw --- the framework cannot distinguish ``wrong password'' from ``LDAP is down'' if you throw, and the user-facing render should not leak that distinction anyway.  Log the underlying cause inside your implementation.
@@ -167,11 +176,34 @@ Both use simple \texttt{\{placeholder\}} substitution.  The supported placeholde
   \item[\texttt{\{errorBlock\}}]  An error \texttt{<div>}, or empty when there is nothing to show.  Available in login and consent.
 \end{description}
 
-Both forms must POST back to \texttt{/oauth/authorize} with a hidden \texttt{stage=login} or \texttt{stage=consent} and the \texttt{flow} id.  The defaults in \texttt{AuthorizationServlet.java} are the working reference --- copy them and rework the styling.
+Both forms must POST back to \texttt{authorize} (a relative URL, which also works when the application is deployed under a context path) with a hidden \texttt{stage=login} or \texttt{stage=consent} and the \texttt{flow} id.  The defaults in \texttt{AuthorizationServlet.java} are the working reference --- copy them and rework the styling.
 
 \begin{notebox}
 Templates are loaded once at first use and cached for the lifetime of the JVM.  Edits to your template files take effect after a server restart.  Hot reload does not apply --- the servlet container does not re-scan template files between requests.
 \end{notebox}
+
+\section{Second Sign-In Step: SecondFactorProvider}
+\label{sec:as-second-factor}
+\index{SecondFactorProvider}
+
+An application may require a one-time code after the password.  With no provider registered, sign-in is unchanged.
+
+\begin{lstlisting}[style=java]
+public interface SecondFactorProvider {
+    void deliverCode(AuthenticatedUser user,
+        String code, String remoteAddress);
+    default boolean concealPasswordResult() { return true; }
+    default void codeRejected(AuthenticatedUser user,
+        String remoteAddress) { }
+}
+\end{lstlisting}
+
+\noindent
+Register it with \texttt{AsExtensions.set\-Second\-Factor\-Provider}.  The application only delivers the code.  The server generates six digits, keeps a salted hash, expires the code (\texttt{OAuth\-Second\-Factor\-Code\-Ttl\-Seconds}, default 600), accepts it once, and ends the sign-in after \texttt{OAuth\-Second\-Factor\-Max\-Attempts} (default 5) wrong entries.  Consent is not shown and no authorization code is issued until the step passes.  Delivery runs on a background thread.
+
+With \texttt{conceal\-Password\-Result()} true, a wrong password also leads to the code page, where no code works, so the pages do not reveal a correct password.  The limits are per sign-in; an application that needs limits per user or address across sign-ins applies them itself, using \texttt{code\-Rejected} to learn of wrong codes.
+
+The page may be replaced by \texttt{src/main/front\-end/oauth/code.html}, with placeholders \texttt{\{asName\}}, \texttt{\{clientName\}}, \texttt{\{flowId\}} and \texttt{\{errorBlock\}}, posting \texttt{stage=code}, \texttt{flow} and \texttt{code}.
 
 \section{The Five Endpoints}
 \label{sec:as-endpoints}
@@ -207,9 +239,9 @@ GET /oauth/authorize
     &resource=https://myapp.example.com
 \end{lstlisting}
 
-  \item AS validates everything.  Unknown \texttt{client\_id} or mismatched \texttt{redirect\_uri} render as 400 HTML and stop here.  Other errors (unknown scope, missing PKCE) redirect back to the client with \texttt{?error=...}.
+  \item AS validates everything.  Unknown \texttt{client\_id} or mismatched or unapproved \texttt{redirect\_uri} render as 400 HTML and stop here; nothing is redirected before both are validated.  The flow is bound to the browser by an HttpOnly, SameSite=Lax cookie that every later step must present.  Other errors (unknown scope, missing PKCE) redirect back to the client with \texttt{?error=...}.
   \item If the user has no session, the AS renders the login page.  The form's hidden \texttt{flow=<id>} keys an in-memory record of the pending request.
-  \item User submits credentials.  The AS calls \texttt{UserAuthenticator.authen\-ticate()}.  On failure, re-render the login page with an error.  On success, set an \texttt{oauth\_session} cookie (HttpOnly, Secure when over TLS, scoped to \texttt{/oauth/}, 30-minute TTL by default) and render the consent page.
+  \item User submits credentials.  The AS calls \texttt{UserAuthenticator.authen\-ticate()}.  On failure, re-render the login page with an error.  On success, set an \texttt{oauth\_session} cookie (HttpOnly, Secure when over TLS, scoped to \texttt{<context path>/oauth/}, 30-minute TTL by default; 0 disables it) and render the consent page.
   \item User clicks Allow.  The AS generates an opaque authorization code (60-second TTL, single-use), stores it in memory along with the user, scopes, audience, redirect URI, PKCE challenge, and any extra claims from the authenticator, then 302-redirects to:
 
 \begin{lstlisting}[style=shell]
@@ -254,7 +286,7 @@ Subsequent \texttt{/authorize} requests from the same browser within the session
 \section{Dynamic Client Registration}
 \label{sec:as-dcr}
 
-DCR is enabled by default because the MCP specification requires it.  Anyone reachable from the AS can POST a client metadata document to \texttt{/oauth/register} and receive back a freshly-generated client id (and, for confidential clients, a one-time-displayed secret).  Persisted to the AS's SQLite database (\texttt{oauth.db}).
+DCR is enabled by default because the MCP specification requires it.  Registration refuses redirect URIs that are relative, malformed, carry a fragment or user information, use a scheme such as \texttt{javascript:} or \texttt{data:}, or use \texttt{http} for a non-loopback host.  It is bounded in size and limited per connection address (\texttt{OAuth\-Registration\-Limit\-Per\-Hour}, default 100).  \texttt{OAuth\-Redirect\-Uri\-Allow\-List}\index{OAuthRedirectUriAllowList} restricts it to approved URIs, each exact or a path prefix ending in \texttt{/*}; the list is checked again at \texttt{/oauth/authorize}.  Anyone reachable from the AS can POST a client metadata document to \texttt{/oauth/register} and receive back a freshly-generated client id (and, for confidential clients, a one-time-displayed secret).  Persisted to the AS's SQLite database (\texttt{oauth.db}).
 
 \begin{lstlisting}[style=shell]
 curl -X POST http://localhost:8001/oauth/register \
@@ -288,7 +320,11 @@ ClientStore.get().register(new RegisteredClient(
     System.currentTimeMillis() / 1000))
 \end{lstlisting}
 
-There is no RFC 7592 client-management endpoint in v1 --- to update or delete a registered client, use \texttt{ClientStore.remove(clientId)} from app code.
+There is no RFC 7592 client-management endpoint in v1 --- to update or delete a registered client, use \texttt{ClientStore.remove(clientId)} from app code.  This also deletes the client's refresh tokens, and a resource server in the same application refuses its access tokens.  A client with no redirect URI on the approved list is likewise refused at the token endpoint and its token family revoked.
+
+Dynamic registration stops at \texttt{OAuth\-Max\-Registered\-Clients} (default 10000).  A registration that never completes a sign-in is removed after \texttt{OAuth\-Unused\-Client\-Ttl\-Seconds} (default 7 days), unless it holds a live refresh token; clients registered in code, or before usage was recorded, are never removed automatically.
+
+Pending sign-ins, sessions and authorization codes are capped in total (\texttt{OAuth\-Max\-Pending\-Sign\-Ins}, default 10000) and per connection address (\texttt{OAuth\-Max\-Pending\-Sign\-Ins\-Per\-Address}, default 100).  At a cap the new one is refused; a sign-in under way is never displaced.
 
 \shortsectionhead{Refresh-Token Rotation}
 \section{Refresh-Token Rotation and Reuse Detection}
@@ -301,6 +337,8 @@ OAuth 2.1 mandates refresh-token rotation for the \texttt{refresh\_token} grant,
   \item Marks the old refresh token as rotated, with its \texttt{rotated\_to\_jti} pointing at the successor.
   \item Returns the new pair (access + refresh) to the client.
 \end{enumerate}
+
+Only the SHA-256 hash of a refresh token is stored; values stored in clear text by earlier versions are converted when the database is opened.  The database file is created readable by its owner only.  Two simultaneous uses of one token cannot both succeed: the second is treated as reuse.
 
 If a \emph{rotated} refresh token is ever presented again --- which an honest client never does because it has already upgraded to the successor --- the AS treats this as evidence of token theft and \textbf{revokes the entire family}.  Every refresh token in the family is deleted from the AS database; the next refresh attempt by anyone in the family (including the legitimate client) returns \texttt{invalid\_grant}.  The legitimate user has to log in again.
 
@@ -335,7 +373,7 @@ CREATE TABLE oauth_clients (
 );
 
 CREATE TABLE oauth_refresh_tokens (
-    jti                TEXT PRIMARY KEY,
+    jti                TEXT PRIMARY KEY,  -- sha256:<hex>
     family_id          TEXT NOT NULL,
     client_id          TEXT NOT NULL,
     user_sub           TEXT,
@@ -344,7 +382,7 @@ CREATE TABLE oauth_refresh_tokens (
     audience           TEXT,
     created_at         INTEGER NOT NULL,
     expires_at         INTEGER NOT NULL,
-    -- null for active, set for rotated
+    -- null for active, successor's hash if rotated
     rotated_to_jti     TEXT
 );
 CREATE INDEX idx_oauth_refresh_family
@@ -410,13 +448,13 @@ For deployments where even \texttt{WEB-INF/backend/} is rewritten on redeploy (e
   \item[\texttt{alg=none} cannot be issued.]  \texttt{TokenIssuer} signs with \texttt{SHA256withRSA} directly; there is no algorithm-from-header dispatch on the issuing side.
   \item[Authorization codes are single-use.]  \texttt{AuthorizationCodeStore.consume()} returns the code and removes it from the store in one synchronized operation.  A replay attempt finds nothing.
   \item[Client secrets sent in basic auth are constant-time compared] against the stored hash to avoid leaking partial matches via timing.
-  \item[No initial-access-token gate on DCR.]  Anyone reachable from the AS can register a client.  This is desirable for MCP (clients you've never met need to onboard) but means the registry can grow unboundedly under attack.  Disable DCR with \texttt{OAuthAllowDynamicRegistration=false} if open registration is not acceptable for your deployment.
+  \item[No initial-access-token gate on DCR.]  Anyone reachable from the AS can register a client.  This is desirable for MCP (clients you've never met need to onboard) but means the registry can grow unboundedly under attack.  Set \texttt{OAuth\-Redirect\-Uri\-Allow\-List}, or disable DCR with \texttt{OAuthAllowDynamicRegistration=false}, if open registration is not acceptable for your deployment.
 \end{description}
 
 \section{Components}
 \label{sec:as-components}
 
-All classes live in \texttt{org.kiss\-web.oauth.as}\index{org.kissweb.oauth.as}.  Application developers do not write or modify any of them --- only the two interfaces \texttt{UserAuthenticator} and \texttt{ConsentProvider} (in app code), plus \texttt{appli\-cation.ini} keys.
+All classes live in \texttt{org.kiss\-web.oauth.as}\index{org.kissweb.oauth.as}.  Application developers do not write or modify any of them --- only the interfaces \texttt{UserAuthenticator}, \texttt{ConsentProvider} and, optionally, \texttt{Second\-Factor\-Provider} (in app code), plus \texttt{appli\-cation.ini} keys.
 
 \begin{description}[style=nextline]
   \item[\texttt{AuthorizationServerConfig}\index{AuthorizationServerConfig}]  Reads AS config from \texttt{application.ini}.  Lazy singleton.

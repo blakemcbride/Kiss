@@ -102,17 +102,97 @@ public abstract class RestServerBase extends HttpServlet {
         return sb.toString();
     }
 
+    /** The request body is larger than the limit given by the caller. */
+    public static class RequestTooLargeException extends IOException {
+        RequestTooLargeException(long maxBytes) {
+            super("Request body exceeds " + maxBytes + " bytes");
+        }
+    }
+
+    /**
+     * Get the body of the request as a string, reading no more than a limit.
+     * The declared length is checked first; a body without one (chunked) is
+     * counted as it is read.
+     *
+     * @param request the HTTP servlet request
+     * @param maxBytes the largest body accepted; 0 or less means unlimited
+     * @return the request body as a string
+     * @throws RequestTooLargeException if the body is larger than the limit
+     * @throws IOException if an I/O error occurs
+     */
+    protected static String getBodyString(HttpServletRequest request, long maxBytes) throws IOException {
+        if (maxBytes <= 0)
+            return getBodyString(request);
+        final String encoding = request.getCharacterEncoding();
+        // The same decoding as getReader(), whose default is ISO-8859-1.
+        return new String(getBodyBinary(request, maxBytes), encoding == null ? "ISO-8859-1" : encoding);
+    }
+
+    /**
+     * Like {@link #getBodyJson(HttpServletRequest)}, reading no more than a limit.
+     *
+     * @param request the HTTP servlet request
+     * @param maxBytes the largest body accepted; 0 or less means unlimited
+     * @return the request body as a JSONObject, or null if not JSON
+     * @throws RequestTooLargeException if the body is larger than the limit
+     * @throws IOException if an I/O error occurs
+     */
+    protected static JSONObject getBodyJson(HttpServletRequest request, long maxBytes) throws IOException {
+        if (isJsonContentType(request.getContentType()))
+            return new JSONObject(getBodyString(request, maxBytes));
+        else return null;
+    }
+
+    /**
+     * Get the body of the request as a binary array, reading no more than a limit.
+     *
+     * @param request the HTTP servlet request
+     * @param maxBytes the largest body accepted; 0 or less means unlimited
+     * @return the request body as a byte array
+     * @throws RequestTooLargeException if the body is larger than the limit
+     * @throws IOException if an I/O error occurs
+     */
+    protected static byte[] getBodyBinary(HttpServletRequest request, long maxBytes) throws IOException {
+        if (maxBytes <= 0)
+            return getBodyBinary(request);
+        if (request.getContentLengthLong() > maxBytes)
+            throw new RequestTooLargeException(maxBytes);
+        try (ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+             InputStream in = request.getInputStream()) {
+            final byte[] chunk = new byte[8192];
+            long total = 0;
+            int n;
+            while ((n = in.read(chunk)) != -1) {
+                total += n;
+                if (total > maxBytes)
+                    throw new RequestTooLargeException(maxBytes);
+                buffer.write(chunk, 0, n);
+            }
+            return buffer.toByteArray();
+        }
+    }
+
     /**
      * Get the body of the request as a JSON object.  If it's not JSON, return NULL.
+     * The content type must be <code>application/json</code>, in any case, with
+     * or without parameters such as <code>charset</code>.
      *
      * @param request the HTTP servlet request
      * @return the request body as a JSONObject, or null if not JSON
      * @throws IOException if an I/O error occurs
      */
     protected static JSONObject getBodyJson(HttpServletRequest request) throws IOException {
-        if ("application/json".equals(request.getContentType()))
+        if (isJsonContentType(request.getContentType()))
             return new JSONObject(getBodyString(request));
         else return null;
+    }
+
+    static boolean isJsonContentType(String contentType) {
+        if (contentType == null)
+            return false;
+        final int semi = contentType.indexOf(';');
+        final String type = semi < 0 ? contentType : contentType.substring(0, semi);
+        return "application/json".equalsIgnoreCase(type.trim());
     }
 
     /**

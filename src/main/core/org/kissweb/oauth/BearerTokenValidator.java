@@ -1,5 +1,7 @@
 package org.kissweb.oauth;
 
+import org.kissweb.oauth.as.IssuedTokenCheck;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
@@ -185,6 +187,7 @@ public final class BearerTokenValidator {
             // short but tokens can still expire within it.
             checkTimeClaims(cached.getClaims(), cfg);
             checkScopes(cached.getScopes(), cfg);
+            checkClient(cached.getClaims());
             return cached;
         }
 
@@ -218,9 +221,15 @@ public final class BearerTokenValidator {
 
         final ValidatedToken result = new ValidatedToken(payload);
         checkScopes(result.getScopes(), cfg);
+        checkClient(payload);
 
         TOKEN_CACHE.add(cacheKey, result);
         return result;
+    }
+
+    private static void checkClient(JSONObject payload) throws TokenValidationException {
+        if (IssuedTokenCheck.isRefused(payload))
+            throw new TokenValidationException("The token's client is no longer approved");
     }
 
     private static JSONObject decodeSegment(String segment, String what) throws TokenValidationException {

@@ -3,10 +3,18 @@ package org.kissweb.oauth.as;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.kissweb.database.Connection;
+import org.kissweb.database.Record;
 import org.kissweb.restServer.MainServlet;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.sql.SQLException;
+import java.util.Set;
 
 /**
  * The single source of truth for the OAuth authorization server's
@@ -118,6 +126,10 @@ public final class OAuthSqliteStore {
 
         Connection conn = null;
         try {
+            if (!preexisting)
+                createOwnerOnly(f);
+            else
+                warnIfReadableByOthers(f);
             conn = new Connection(Connection.ConnectionType.SQLite, "jdbc:sqlite:" + absolutePath);
             initSchema(conn);
             if (preexisting)
@@ -134,6 +146,11 @@ public final class OAuthSqliteStore {
             if (!preexisting)
                 OAuthIniMigration.runIfNeeded(conn, cfg);
 
+            // Refresh tokens stored in clear text by earlier versions.
+            final int hashed = RefreshTokenStore.hashStoredTokens(conn);
+            if (hashed > 0)
+                logger.info("Hashed " + hashed + " stored refresh token(s)");
+
             return new OAuthSqliteStore(absolutePath, conn);
         } catch (Exception e) {
             if (conn != null) {
@@ -143,6 +160,31 @@ public final class OAuthSqliteStore {
                 }
             }
             throw new IllegalStateException("Failed to open OAuth state SQLite database at " + absolutePath, e);
+        }
+    }
+
+    /**
+     * Create the (empty) database file readable and writable by its owner
+     * only, where the file system supports it.  SQLite gives its journal
+     * files the same permissions.
+     */
+    private static void createOwnerOnly(File f) throws IOException {
+        if (!FileSystems.getDefault().supportedFileAttributeViews().contains("posix"))
+            return;
+        try {
+            Files.createFile(f.toPath(), PosixFilePermissions.asFileAttribute(
+                    PosixFilePermissions.fromString("rw-------")));
+        } catch (FileAlreadyExistsException ignored) {
+        }
+    }
+
+    private static void warnIfReadableByOthers(File f) {
+        try {
+            final Set<PosixFilePermission> p = Files.getPosixFilePermissions(f.toPath());
+            if (p.contains(PosixFilePermission.OTHERS_READ) || p.contains(PosixFilePermission.GROUP_READ))
+                logger.warn("OAuth state file " + f + " holds signing keys and is readable by other users; "
+                        + "consider chmod 600");
+        } catch (IOException | UnsupportedOperationException ignored) {
         }
     }
 
@@ -163,6 +205,14 @@ public final class OAuthSqliteStore {
                 "  allowed_scopes TEXT," +
                 "  allowed_grant_types TEXT," +
                 "  created_at INTEGER NOT NULL" +
+                ")");
+        //  Null in rows from earlier versions: such clients are treated as in use.
+        addColumn(conn, "oauth_clients", "dynamic", "INTEGER");
+        addColumn(conn, "oauth_clients", "last_used_at", "INTEGER");
+        conn.executeImmediate(
+                "CREATE TABLE IF NOT EXISTS oauth_removed_clients (" +
+                "  client_id TEXT PRIMARY KEY," +
+                "  removed_at INTEGER NOT NULL" +
                 ")");
         conn.executeImmediate(
                 "CREATE TABLE IF NOT EXISTS oauth_refresh_tokens (" +
@@ -192,6 +242,18 @@ public final class OAuthSqliteStore {
                 "INSERT OR IGNORE INTO oauth_meta (meta_key, meta_value) VALUES (?, ?)",
                 "schema_version", "1");
         conn.commit();
+    }
+
+    private static void addColumn(Connection conn, String table, String column, String type) throws SQLException {
+        try {
+            for (Record r : conn.fetchAll("PRAGMA table_info(" + table + ")"))
+                if (column.equalsIgnoreCase(r.getString("name")))
+                    return;
+        } catch (Exception e) {
+            throw new SQLException("Failed to read the columns of " + table, e);
+        }
+        conn.commit();
+        conn.executeImmediate("ALTER TABLE " + table + " ADD COLUMN " + column + " " + type);
     }
 
     /**

@@ -23,6 +23,9 @@ public final class AuthorizationCodeStore {
 
     private final Map<String, AuthorizationCode> codes = new HashMap<>();
 
+    /** Connection address each code was issued to, where it was recorded. */
+    private final Map<String, String> addresses = new HashMap<>();
+
     private AuthorizationCodeStore() { }
 
     /**
@@ -43,6 +46,23 @@ public final class AuthorizationCodeStore {
     }
 
     /**
+     * Store a code unless the store, or one address's share of it, is full.
+     * Expired codes are dropped first; live ones are never displaced.
+     *
+     * @return false if the code was not stored
+     */
+    synchronized boolean tryStore(AuthorizationCode code, String address, int max, int maxPerAddress) {
+        pruneExpired();
+        if (max > 0 && codes.size() >= max)
+            return false;
+        if (maxPerAddress > 0 && addresses.values().stream().filter(address::equals).count() >= maxPerAddress)
+            return false;
+        store(code);
+        addresses.put(code.getCode(), address);
+        return true;
+    }
+
+    /**
      * Look up and atomically remove a code.  Returns null if the code
      * is unknown, has already been consumed, or has expired (expired
      * codes are removed on lookup).
@@ -54,11 +74,18 @@ public final class AuthorizationCodeStore {
         if (codeValue == null)
             return null;
         final AuthorizationCode c = codes.remove(codeValue);
+        addresses.remove(codeValue);
         if (c == null)
             return null;
         if (c.isExpired())
             return null;
         return c;
+    }
+
+    /** Forget all codes.  Intended for tests. */
+    synchronized void clear() {
+        codes.clear();
+        addresses.clear();
     }
 
     /**
@@ -73,8 +100,10 @@ public final class AuthorizationCodeStore {
         for (Map.Entry<String, AuthorizationCode> e : codes.entrySet())
             if (e.getValue().getExpiresAtEpochSeconds() <= now)
                 toRemove.add(e.getKey());
-        for (String key : toRemove)
+        for (String key : toRemove) {
             codes.remove(key);
+            addresses.remove(key);
+        }
         return toRemove.size();
     }
 

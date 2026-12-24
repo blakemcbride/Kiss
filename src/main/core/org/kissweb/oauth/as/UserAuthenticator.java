@@ -1,5 +1,7 @@
 package org.kissweb.oauth.as;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 /**
  * The one piece of the authorization server that cannot be generic: the
  * actual ``is this person who they claim to be?'' check.
@@ -52,4 +54,22 @@ public interface UserAuthenticator {
      *         user store unavailable)
      */
     AuthenticatedUser authenticate(String username, String password);
+
+    /**
+     * Verify the supplied credentials, with access to the login request.
+     * This is the method the authorization server calls.  Override it to
+     * apply per-address limits, audit the sign-in, etc.  The default
+     * ignores the request and calls {@link #authenticate(String, String)}.
+     * <br><br>
+     * For the caller's address use {@link HttpServletRequest#getRemoteAddr()};
+     * an {@code X-Forwarded-For} header can be forged by the caller.
+     *
+     * @param username the username the user entered on the login form
+     * @param password the password the user entered on the login form
+     * @param request  the login request
+     * @return an {@link AuthenticatedUser} on success, or null on failure
+     */
+    default AuthenticatedUser authenticate(String username, String password, HttpServletRequest request) {
+        return authenticate(username, password);
+    }
 }

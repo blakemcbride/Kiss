@@ -46,7 +46,31 @@ import org.kissweb.restServer.MainServlet;
  *       session cookie set after a user authenticates.  Default 1800
  *       (30 minutes).  When the cookie is valid, subsequent
  *       {@code /authorize} requests from the same user skip the login
- *       step and go straight to consent.</li>
+ *       step and go straight to consent.  0 disables session reuse: no
+ *       session cookie is set and credentials are always asked for.</li>
+ *   <li>{@code OAuthRedirectUriAllowList} --- approved redirect URIs,
+ *       separated by spaces or commas.  Each is an exact URI, or a path
+ *       prefix written as {@code https://host/path/*}.  When set, only
+ *       matching URIs can be registered or used at {@code /authorize}.
+ *       Unset by default (no restriction).</li>
+ *   <li>{@code OAuthRegistrationLimitPerHour} --- client registration
+ *       requests accepted per connection address per hour.  Default 100;
+ *       0 means unlimited.</li>
+ *   <li>{@code OAuthSecondFactorMaxAttempts} --- code entries allowed per
+ *       sign-in when a {@link SecondFactorProvider} is registered.
+ *       Default 5.</li>
+ *   <li>{@code OAuthSecondFactorCodeTtlSeconds} --- lifetime of a sign-in
+ *       code.  Default 600.</li>
+ *   <li>{@code OAuthMaxPendingSignIns} --- most pending sign-ins (also
+ *       login sessions, and unredeemed codes) held at once.  Default
+ *       10000; 0 means unlimited.</li>
+ *   <li>{@code OAuthMaxPendingSignInsPerAddress} --- the same for one
+ *       connection address.  Default 100; 0 means unlimited.</li>
+ *   <li>{@code OAuthMaxRegisteredClients} --- dynamic registration is
+ *       refused at this many clients.  Default 10000; 0 means unlimited.</li>
+ *   <li>{@code OAuthUnusedClientTtlSeconds} --- dynamic registrations
+ *       that never completed a sign-in are removed after this long.
+ *       Default 604800 (7 days); 0 means never.</li>
  *   <li>{@code OAuthKeyId} --- key id ({@code kid}) embedded in JWT
  *       headers and the JWKS.  Default {@code kiss-key-1}.</li>
  * </ul>
@@ -79,6 +103,14 @@ public final class AuthorizationServerConfig {
     private final boolean allowDynamicRegistration;
     private final int     sessionTtlSeconds;
     private final String  keyId;
+    private final String  redirectUriAllowList;
+    private final int     registrationLimitPerHour;
+    private final int     secondFactorMaxAttempts;
+    private final int     secondFactorCodeTtlSeconds;
+    private final int     maxPendingSignIns;
+    private final int     maxPendingSignInsPerAddress;
+    private final int     maxRegisteredClients;
+    private final int     unusedClientTtlSeconds;
 
     private AuthorizationServerConfig() {
         this.enabled                  = getBool("OAuthAsEnabled", false);
@@ -106,6 +138,15 @@ public final class AuthorizationServerConfig {
 
         final String kid              = getString("OAuthKeyId");
         this.keyId                    = kid == null || kid.isEmpty() ? "kiss-key-1" : kid;
+
+        this.redirectUriAllowList     = getString("OAuthRedirectUriAllowList");
+        this.registrationLimitPerHour = getInt("OAuthRegistrationLimitPerHour", 100);
+        this.secondFactorMaxAttempts  = getInt("OAuthSecondFactorMaxAttempts", 5);
+        this.secondFactorCodeTtlSeconds = getInt("OAuthSecondFactorCodeTtlSeconds", 600);
+        this.maxPendingSignIns        = getInt("OAuthMaxPendingSignIns", 10_000);
+        this.maxPendingSignInsPerAddress = getInt("OAuthMaxPendingSignInsPerAddress", 100);
+        this.maxRegisteredClients     = getInt("OAuthMaxRegisteredClients", 10_000);
+        this.unusedClientTtlSeconds   = getInt("OAuthUnusedClientTtlSeconds", 7 * 24 * 3_600);
     }
 
     /**
@@ -209,6 +250,55 @@ public final class AuthorizationServerConfig {
      * @return the key id ({@code kid}) embedded in issued tokens
      */
     public String getKeyId() { return keyId; }
+
+    /**
+     * Get the list of approved redirect URIs ({@code OAuthRedirectUriAllowList}).
+     * @return the raw setting, or null when redirect URIs are not restricted
+     */
+    public String getRedirectUriAllowList() { return redirectUriAllowList; }
+
+    /**
+     * Get the number of client registrations one address may attempt per hour.
+     * @return the limit; 0 or less means unlimited
+     */
+    public int getRegistrationLimitPerHour() { return registrationLimitPerHour; }
+
+    /**
+     * Get the number of code entries allowed per sign-in.
+     * @return the number of attempts
+     */
+    public int getSecondFactorMaxAttempts() { return secondFactorMaxAttempts; }
+
+    /**
+     * Get the lifetime of a sign-in code, in seconds.
+     * @return lifetime of a sign-in code
+     */
+    public int getSecondFactorCodeTtlSeconds() { return secondFactorCodeTtlSeconds; }
+
+    /**
+     * Get the cap on each of the in-memory sign-in records: pending
+     * sign-ins, login sessions, and unredeemed authorization codes.
+     * @return the cap; 0 or less means unlimited
+     */
+    public int getMaxPendingSignIns() { return maxPendingSignIns; }
+
+    /**
+     * Get the same cap for one connection address.
+     * @return the cap; 0 or less means unlimited
+     */
+    public int getMaxPendingSignInsPerAddress() { return maxPendingSignInsPerAddress; }
+
+    /**
+     * Get the number of registered clients at which dynamic registration stops.
+     * @return the cap; 0 or less means unlimited
+     */
+    public int getMaxRegisteredClients() { return maxRegisteredClients; }
+
+    /**
+     * Get how long a dynamic registration that never completed a sign-in is kept.
+     * @return the lifetime in seconds; 0 or less means forever
+     */
+    public int getUnusedClientTtlSeconds() { return unusedClientTtlSeconds; }
 
     // ------------------------------------------------------------------
 

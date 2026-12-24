@@ -1,8 +1,9 @@
 package org.kissweb.oauth.as;
 
 /**
- * Registry for the two app-provided OAuth AS extension points:
- * {@link UserAuthenticator} and {@link ConsentProvider}.
+ * Registry for the app-provided OAuth AS extension points:
+ * {@link UserAuthenticator}, {@link ConsentProvider}, and
+ * {@link SecondFactorProvider}.
  * <br><br>
  * The application registers its implementations at startup --- typically
  * from {@code KissInit.groovy} --- and the AS servlets retrieve them at
@@ -23,7 +24,28 @@ public final class AsExtensions {
     private static volatile UserAuthenticator userAuthenticator;
     private static volatile ConsentProvider   consentProvider = new ConsentProvider.Default();
 
+    private static volatile SecondFactorProvider secondFactorProvider;
+
     private AsExtensions() { }
+
+    /**
+     * Register a second sign-in step (a one-time code).  Optional; with
+     * none registered, sign-in is user name and password only.
+     *
+     * @param provider the implementation, or null to remove it
+     */
+    public static void setSecondFactorProvider(SecondFactorProvider provider) {
+        secondFactorProvider = provider;
+    }
+
+    /**
+     * Return the registered {@link SecondFactorProvider}.
+     *
+     * @return the provider, or null if there is no second sign-in step
+     */
+    public static SecondFactorProvider getSecondFactorProvider() {
+        return secondFactorProvider;
+    }
 
     /**
      * Register the application's {@link UserAuthenticator}.  Required

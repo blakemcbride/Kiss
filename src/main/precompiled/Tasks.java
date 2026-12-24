@@ -233,15 +233,27 @@ public class Tasks {
      */
     private static void jar(boolean unitTest) {
         libs();
-        buildJava("src/main/core", explodedDir + "/WEB-INF/classes", localLibs, foreignLibs, null);
+        //  A directory of its own, emptied first: the exploded tree shared with the war and
+        //  development builds holds classes that do not belong in the library.
+        final String classes = BUILDDIR + "/jar-classes";
+        final String jarFile = BUILDDIR + "/Kiss.jar";
+        rmTree(classes);
+        rm(jarFile);
+        //  BuildUtils is part of the library and needs the jars the builder itself runs with.
+        final LocalDependencies jarLibs = buildLocalDependencies();
+        jarLibs.add(LIBS, "commons-compress-" + commonsCompressVer + ".jar");
+        jarLibs.add(LIBS, "commons-io-" + commonsIoVer + ".jar");
+        jarLibs.add(LIBS, "commons-lang3-" + commonsLang3Ver + ".jar");
+        buildJava("src/main/core", classes, jarLibs, foreignLibs, null);
+        copyRegex("src/main/core/org/kissweb/lisp", classes + "/org/kissweb/lisp", ".*\\.lisp", null, false);
+        copy("src/main/core/log4j2.xml", classes);
         if (unitTest) {
             // Tests may reference precompiled classes — build those first so they
             // are on the classpath (and in the jar) when src/test/core compiles.
-            buildJava("src/main/precompiled", explodedDir + "/WEB-INF/classes", localLibs, foreignLibs, explodedDir + "/WEB-INF/classes");
-            buildJava("src/test/core", explodedDir + "/WEB-INF/classes", localLibs, foreignLibs, explodedDir + "/WEB-INF/classes");
+            buildJava("src/main/precompiled", classes, localLibs, foreignLibs, classes);
+            buildJava("src/test/core", classes, localLibs, foreignLibs, classes);
         }
-        rm(explodedDir + "/WEB-INF/lib/jakarta.servlet-api-4.0.1.jar");
-        createJar(explodedDir + "/WEB-INF/classes", BUILDDIR + "/Kiss.jar");
+        createJar(classes, jarFile);
         //println("Kiss.jar has been created in the " + BUILDDIR + " directory");
     }
 
@@ -299,7 +311,8 @@ public class Tasks {
         unJar(workDir, "libs/" + postgresqlJar);
 
         // SQLite driver, so tests that need a throwaway database (the OAuth store, column metadata) can run.
-        unJar(workDir, "libs/sqlite-jdbc-3.53.1.0.jar");
+        for (java.io.File sqlite : new java.io.File("libs").listFiles((dir, fname) -> fname.startsWith("sqlite-jdbc-") && fname.endsWith(".jar")))
+            unJar(workDir, sqlite.getPath());
 
         // Kiss core (src/main/core) has depended on Log4j 2.x for logging (Cron, PDF, MCPServerBase,
         // RestServerBase, Crypto, ...) since well before unit tests existed for any of those classes.

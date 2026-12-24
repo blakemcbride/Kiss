@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -29,6 +30,10 @@ import java.util.Set;
  * (typically a handful of entries) and is read on every token
  * validation --- pulling it out of memory keeps that hot path
  * allocation-free.
+ * <br><br>
+ * Clients registered through {@link #register} belong to the
+ * application and are kept until it removes them.  Clients that register
+ * themselves are removed if they never complete a sign-in.
  */
 public final class ClientStore {
 
@@ -38,6 +43,8 @@ public final class ClientStore {
 
     private final OAuthSqliteStore               store;
     private final Map<String, RegisteredClient>  byId = new LinkedHashMap<>();
+    /** Ids of clients removed by the application, whose tokens are no longer honored. */
+    private final Set<String>                    removed = new HashSet<>();
 
     private ClientStore(OAuthSqliteStore store) {
         this.store = store;
@@ -74,6 +81,29 @@ public final class ClientStore {
      * @throws IOException if writing to the database fails
      */
     public synchronized void register(RegisteredClient client) throws IOException {
+        insert(client, false);
+    }
+
+    /**
+     * Persist a client that registered itself, unless the cap is reached.
+     *
+     * @param client    the client
+     * @param maxTotal  refuse at this many clients; 0 or less means no cap
+     * @param unusedTtl lifetime of registrations never used, to make room
+     * @return false if the cap is reached
+     * @throws IOException if writing to the database fails
+     */
+    synchronized boolean registerDynamic(RegisteredClient client, int maxTotal, int unusedTtl) throws IOException {
+        if (maxTotal > 0 && byId.size() >= maxTotal) {
+            expireUnused(unusedTtl);
+            if (byId.size() >= maxTotal)
+                return false;
+        }
+        insert(client, true);
+        return true;
+    }
+
+    private void insert(RegisteredClient client, boolean dynamic) throws IOException {
         synchronized (store) {
             final Connection db = store.connection();
             try {
@@ -85,13 +115,16 @@ public final class ClientStore {
                 r.set("allowed_scopes",      joinSpaces(client.getAllowedScopes()));
                 r.set("allowed_grant_types", joinSpaces(client.getAllowedGrantTypes()));
                 r.set("created_at",          client.getCreatedAtEpochSeconds());
+                r.set("dynamic",             dynamic ? 1 : 0);
                 r.addRecord();
+                db.execute("DELETE FROM oauth_removed_clients WHERE client_id = ?", client.getClientId());
                 db.commit();
             } catch (SQLException e) {
                 rollbackQuietly(db);
                 throw new IOException("Failed to register OAuth client " + client.getClientId(), e);
             }
             byId.put(client.getClientId(), client);
+            removed.remove(client.getClientId());
         }
         logger.info("Registered OAuth client " + client.getClientId() + " (" + client.getClientName() + ")");
     }
@@ -107,9 +140,10 @@ public final class ClientStore {
     }
 
     /**
-     * Remove a client from the registry.  Tokens already issued to the
-     * client remain valid until their natural expiry --- this does not
-     * revoke them.
+     * Remove a client from the registry and delete its refresh tokens.
+     * Access tokens already issued to it are refused by a resource server
+     * running with this authorization server; other resource servers accept
+     * them until they expire.
      *
      * @param clientId the client to remove
      * @throws IOException if writing to the database fails
@@ -120,15 +154,84 @@ public final class ClientStore {
         synchronized (store) {
             final Connection db = store.connection();
             try {
+                db.execute("DELETE FROM oauth_refresh_tokens WHERE client_id = ?", clientId);
                 db.execute("DELETE FROM oauth_clients WHERE client_id = ?", clientId);
+                db.execute("INSERT OR REPLACE INTO oauth_removed_clients (client_id, removed_at) VALUES (?, ?)",
+                        clientId, System.currentTimeMillis() / 1000L);
                 db.commit();
             } catch (SQLException e) {
                 rollbackQuietly(db);
                 throw new IOException("Failed to remove OAuth client " + clientId, e);
             }
             byId.remove(clientId);
+            removed.add(clientId);
         }
         logger.info("Unregistered OAuth client " + clientId);
+    }
+
+    /** Whether the application removed this client. */
+    synchronized boolean isRemoved(String clientId) {
+        return removed.contains(clientId);
+    }
+
+    /**
+     * Record that a sign-in was completed for a client, which keeps it.
+     *
+     * @param clientId the client
+     * @throws IOException if writing to the database fails
+     */
+    synchronized void markUsed(String clientId) throws IOException {
+        synchronized (store) {
+            final Connection db = store.connection();
+            try {
+                db.execute("UPDATE oauth_clients SET last_used_at = ? WHERE client_id = ? AND last_used_at IS NULL",
+                        System.currentTimeMillis() / 1000L, clientId);
+                db.commit();
+            } catch (SQLException e) {
+                rollbackQuietly(db);
+                throw new IOException("Failed to record use of OAuth client " + clientId, e);
+            }
+        }
+    }
+
+    /**
+     * Remove self-registered clients that never completed a sign-in and are
+     * older than the given lifetime.  Never removes a client registered by
+     * the application, one from before usage was recorded, or one holding a
+     * live refresh token.
+     *
+     * @param ttlSeconds the lifetime; 0 or less removes nothing
+     * @return the number removed
+     * @throws IOException if writing to the database fails
+     */
+    synchronized int expireUnused(int ttlSeconds) throws IOException {
+        if (ttlSeconds <= 0)
+            return 0;
+        final long now = System.currentTimeMillis() / 1000L;
+        synchronized (store) {
+            final Connection db = store.connection();
+            try {
+                final List<Record> rows = db.fetchAll(
+                        "SELECT client_id FROM oauth_clients WHERE dynamic = 1 AND last_used_at IS NULL " +
+                        "AND created_at <= ? AND client_id NOT IN " +
+                        "(SELECT client_id FROM oauth_refresh_tokens WHERE expires_at > ?)",
+                        now - ttlSeconds, now);
+                if (rows.isEmpty())
+                    return 0;
+                final List<String> ids = new ArrayList<>(rows.size());
+                for (Record r : rows)
+                    ids.add(r.getString("client_id"));
+                for (String id : ids)
+                    db.execute("DELETE FROM oauth_clients WHERE client_id = ?", id);
+                db.commit();
+                ids.forEach(byId::remove);
+                logger.info("Removed " + ids.size() + " client registration(s) that were never used");
+                return ids.size();
+            } catch (Exception e) {
+                rollbackQuietly(db);
+                throw new IOException("Failed to expire unused OAuth clients", e);
+            }
+        }
     }
 
     /**
@@ -155,6 +258,13 @@ public final class ClientStore {
                     if (c != null)
                         byId.put(c.getClientId(), c);
                 }
+                // Kept well past the life of any access token.
+                db.execute("DELETE FROM oauth_removed_clients WHERE removed_at < ?",
+                        System.currentTimeMillis() / 1000L - Math.max(30L * 24 * 3600,
+                                AuthorizationServerConfig.get().getAccessTokenTtlSeconds()));
+                db.commit();
+                for (Record r : db.fetchAll("SELECT client_id FROM oauth_removed_clients"))
+                    removed.add(r.getString("client_id"));
             } catch (Exception e) {
                 throw new IllegalStateException("Failed to load OAuth clients from SQLite", e);
             }

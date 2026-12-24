@@ -209,6 +209,18 @@ class AuthorizationServerTest {
         assertEquals("at+jwt",             vt.getClaimString("typ"));
     }
 
+    @Test
+    void accessToken_refusedOnceItsClientIsRemoved() throws Exception {
+        ClientStore.get().register(new RegisteredClient("client-gone", null, "Gone",
+                listOf("http://localhost:9999/cb"), setOf("mcp:read"), setOf("authorization_code"), 1));
+        final String token = TokenIssuer.issueAccessToken(new AuthenticatedUser("user-1"), "client-gone",
+                setOf("mcp:read", "mcp:write"), RESOURCE);
+        assertEquals("user-1", BearerTokenValidator.validate(token).getSubject());
+        ClientStore.get().remove("client-gone");
+        // Also refused when the validation result is cached.
+        assertThrows(BearerTokenValidator.TokenValidationException.class, () -> BearerTokenValidator.validate(token));
+    }
+
     // ==================================================================
     // Client store
     // ==================================================================
@@ -265,7 +277,7 @@ class AuthorizationServerTest {
         final RefreshToken newAfter = store.get("rt-new");
         assertNotNull(oldAfter);
         assertTrue(oldAfter.isRotated(), "Old token should be marked rotated");
-        assertEquals("rt-new", oldAfter.getRotatedToJti());
+        assertEquals(RefreshTokenStore.hash("rt-new"), oldAfter.getRotatedToJti());
         assertNotNull(newAfter);
         assertFalse(newAfter.isRotated(), "Successor should not be marked rotated");
     }
