@@ -190,7 +190,7 @@ public class Image {
      *
      * <code>size</code> is the resulting size of the larger axis (height or width)
      * <p>
-     * The aspect ratio is retained.
+     * The aspect ratio is retained, and so is the transparency of PNG and GIF images.
      * <p>
      * If the type is not handled, the image passed is simply returned.
      * <p>
@@ -227,9 +227,14 @@ public class Image {
                 w2 = size;
                 h2 = (h * w2) / w;
             }
-            java.awt.Image im = bi.getScaledInstance(w2, h2, java.awt.Image.SCALE_DEFAULT);
-            BufferedImage bi2 = new BufferedImage(w2, h2, BufferedImage.TYPE_INT_RGB);
-            bi2.getGraphics().drawImage(im, 0, 0, null);
+            // SCALE_DEFAULT would drop pixels, breaking up thin lines and leaving edges jagged
+            java.awt.Image im = bi.getScaledInstance(w2, h2, java.awt.Image.SCALE_AREA_AVERAGING);
+            // JPEG and BMP cannot be written with an alpha channel
+            boolean keepAlpha = bi.getColorModel().hasAlpha() && (type.equals("png") || type.equals("gif"));
+            BufferedImage bi2 = new BufferedImage(w2, h2, keepAlpha ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = bi2.createGraphics();
+            g.drawImage(im, 0, 0, null);
+            g.dispose();
             return toByteArray(bi2, type);
         } catch (IOException e) {
             e.printStackTrace();

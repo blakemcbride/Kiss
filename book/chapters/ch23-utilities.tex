@@ -567,7 +567,7 @@ byte[] thumb = Image.resizeImage(originalBytes, "jpg", 1024);
 \end{lstlisting}
 
 \noindent
-If both axes are already within 10\% of the target size, the original bytes are returned as-is.  Unsupported types are also returned unchanged.
+If both axes are already within 10\% of the target size, the original bytes are returned as-is.  Unsupported types are also returned unchanged.  The transparency of PNG and GIF images is kept.
 
 \subsection{Rotation}
 
