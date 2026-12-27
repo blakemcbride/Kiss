@@ -36,6 +36,7 @@ import java.nio.file.Paths;
  *   <li>Access to many model providers through one API key</li>
  *   <li>Text and multimodal (text + image) chat completions</li>
  *   <li>Streaming and non-streaming response modes</li>
+ *   <li>Multi-turn conversation with tool calling ({@link ToolChat})</li>
  *   <li>Model fallback routing (alternate models tried automatically if the primary fails)</li>
  *   <li>Unified reasoning-effort control across providers that support reasoning</li>
  *   <li>Model listing ({@link #getAvailableModels()})</li>
@@ -76,7 +77,7 @@ import java.nio.file.Paths;
  * @author Kiss Web Development Framework
  * @see RestClient
  */
-public class OpenRouter {
+public class OpenRouter implements ToolChat {
 
     private static String OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
     private static String OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models";
@@ -480,6 +481,74 @@ public class OpenRouter {
                        Consumer<String> onToken,
                        Runnable onDone) throws Exception {
         stream(query, null, onToken, onDone);
+    }
+
+    /* ----------------------------------------------------------------------
+     * Conversation with tool calling
+     * ---------------------------------------------------------------------- */
+
+    private static final String FORMAT = "openrouter";
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Not streamed; the default timeout is 10 minutes.  Temperature, top-p, reasoning effort,
+     * fallback models, attribution headers, endpoint URL and web search apply as for
+     * {@link #send(String)}.  The whole assistant message, {@code reasoning_details} included, is
+     * kept and sent back unchanged.</p>
+     */
+    @Override
+    public Reply chat(Conversation conversation, List<Tool> tools, Duration timeout) throws Exception {
+        long deadline = ChatHttp.deadline(timeout, Duration.ofMinutes(10));
+        lastHttpStatus = 0;
+        lastErrorBody = null;
+        lastResponse = null;
+
+        JSONObject body = new JSONObject()
+                .put("model", model)
+                .put("temperature", temperature)
+                .put("top_p", topP);
+        if (reasoningEffort != null && !reasoningEffort.isEmpty())
+            body.put("reasoning", new JSONObject().put("effort", reasoningEffort));
+        if (fallbackModels != null) {
+            JSONArray models = new JSONArray();
+            for (String m : fallbackModels)
+                models.put(m);
+            body.put("models", models);
+        }
+        if (webSearch)
+            body.put("plugins", new JSONArray().put(new JSONObject().put("id", "web")));
+        body.put("messages", OpenAI.chatCompletionsMessages(conversation, FORMAT));
+        if (tools != null && !tools.isEmpty())
+            body.put("tools", OpenAI.chatCompletionsTools(tools));
+
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url != null ? url : OPENROUTER_URL))
+                .header("Authorization", "Bearer " + apiKey);
+        if (siteUrl != null && !siteUrl.isEmpty())
+            builder.header("HTTP-Referer", siteUrl);
+        if (siteName != null && !siteName.isEmpty())
+            builder.header("X-Title", siteName);
+
+        HttpResponse<String> resp = ChatHttp.post(builder, body, deadline);
+        lastHttpStatus = resp.statusCode();
+        if (lastHttpStatus / 100 != 2) {
+            lastErrorBody = resp.body();
+            throw ChatHttp.failure("OpenRouter", lastHttpStatus, lastErrorBody, tools);
+        }
+        JSONObject json = new JSONObject(resp.body());
+        lastResponse = json;
+        // A provider failure can arrive with HTTP 200, for the response or for the choice
+        JSONObject error = json.getJSONObject("error");
+        JSONObject choice = null;
+        if (error == null) {
+            choice = json.getJSONArray("choices").getJSONObject(0);
+            error = choice.getJSONObject("error");
+        }
+        if (error != null) {
+            lastErrorBody = error.toString();
+            throw new Exception("OpenRouter returned an error: " + lastErrorBody);
+        }
+        return OpenAI.chatCompletionsReply(FORMAT, json, choice, choice.getJSONObject("message"));
     }
 
     /* ----------------------------------------------------------------------

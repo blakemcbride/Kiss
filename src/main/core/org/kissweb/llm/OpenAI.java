@@ -30,6 +30,7 @@ import java.nio.file.Paths;
  * <ul>
  *   <li>Text and multimodal (text + image) chat completions</li>
  *   <li>Streaming and non-streaming response modes</li>
+ *   <li>Multi-turn conversation with tool calling ({@link ToolChat})</li>
  *   <li>Support for reasoning models (o1, o3, etc.) with reasoning effort control</li>
  *   <li>Text embeddings generation</li>
  *   <li>Model listing ({@link #getAvailableModels()})</li>
@@ -85,7 +86,7 @@ import java.nio.file.Paths;
  * @author Kiss Web Development Framework
  * @see RestClient
  */
-public class OpenAI {
+public class OpenAI implements ToolChat {
 
     private static String OPENAI_URL = "https://api.openai.com/v1/chat/completions";
     private static String OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
@@ -107,6 +108,9 @@ public class OpenAI {
 
     /** Models the provider has told us are served only by the responses endpoint. */
     private static final Set<String> RESPONSES_ONLY_MODELS = ConcurrentHashMap.newKeySet();
+
+    /** Models that chat completions serves only without tools; send() is not affected. */
+    private static final Set<String> RESPONSES_FOR_TOOLS_MODELS = ConcurrentHashMap.newKeySet();
 
     private final String apiKey; // Your API key
     private final String url;    // Per-instance chat completions URL, or null to use the static default
@@ -681,6 +685,273 @@ public class OpenAI {
                        Consumer<String> onToken,
                        Runnable onDone) throws Exception {
         stream(query, null, onToken, onDone);
+    }
+
+    /* ----------------------------------------------------------------------
+     * Conversation with tool calling
+     * ---------------------------------------------------------------------- */
+
+    private static final String CHAT_FORMAT = "openai-chat";
+    private static final String RESPONSES_FORMAT = "openai-responses";
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Not streamed; the default timeout is 10 minutes.  The endpoint is chosen as for
+     * {@link #send(String)}: {@link #setApi(Api)}, the responses endpoint whenever web search is
+     * on, and in {@link Api#AUTO} the same fallback from chat completions to responses.  In
+     * {@code AUTO} a request with tools also falls back when chat completions rejects it with an
+     * HTTP 400 naming {@code /v1/responses}; that is remembered for calls with tools only.
+     * Reasoning effort or temperature and top-p are sent as for {@code send}.  Responses output
+     * items, reasoning items included, are kept and sent back unchanged.  Function tools are
+     * declared non-strict, so any JSON Schema is accepted.</p>
+     */
+    @Override
+    public Reply chat(Conversation conversation, List<Tool> tools, Duration timeout) throws Exception {
+        long deadline = ChatHttp.deadline(timeout, Duration.ofMinutes(10));
+        boolean hasTools = tools != null && !tools.isEmpty();
+        lastHttpStatus = 0;
+        lastErrorBody = null;
+        lastResponse = null;
+
+        Api use = api;
+        if (webSearch)
+            use = Api.RESPONSES;
+        else if (use == Api.AUTO)
+            use = isResponsesOnlyModel(model) || hasTools && model != null && RESPONSES_FOR_TOOLS_MODELS.contains(model)
+                    ? Api.RESPONSES : Api.CHAT_COMPLETIONS;
+
+        if (use == Api.RESPONSES)
+            return chatResponses(conversation, tools, deadline);
+
+        try {
+            return chatCompletions(conversation, tools, deadline);
+        } catch (Exception e) {
+            if (api != Api.AUTO)
+                throw e;
+            boolean modelNeedsIt = isResponsesRequiredError(lastHttpStatus, lastErrorBody);
+            if (!modelNeedsIt && !(hasTools && lastHttpStatus == 400 && lastErrorBody.contains("/v1/responses")))
+                throw e;
+            Reply reply = chatResponses(conversation, tools, deadline);
+            if (model != null)
+                (modelNeedsIt ? RESPONSES_ONLY_MODELS : RESPONSES_FOR_TOOLS_MODELS).add(model);
+            return reply;
+        }
+    }
+
+    private JSONObject chatPost(String endpoint, JSONObject body, List<Tool> tools, long deadline) throws Exception {
+        lastHttpStatus = 0;
+        lastErrorBody = null;
+        HttpResponse<String> resp = ChatHttp.post(
+                HttpRequest.newBuilder(URI.create(endpoint)).header("Authorization", "Bearer " + apiKey),
+                body, deadline);
+        lastHttpStatus = resp.statusCode();
+        if (lastHttpStatus / 100 != 2) {
+            lastErrorBody = resp.body();
+            throw ChatHttp.failure("OpenAI", lastHttpStatus, lastErrorBody, tools);
+        }
+        lastResponse = new JSONObject(resp.body());
+        return lastResponse;
+    }
+
+    private Reply chatCompletions(Conversation conversation, List<Tool> tools, long deadline) throws Exception {
+        JSONObject body = new JSONObject().put("model", model);
+        if (reasoningModel)
+            body.put("reasoning_effort", reasoningEffort);
+        else
+            body.put("temperature", temperature)
+                    .put("top_p", topP);
+        body.put("messages", chatCompletionsMessages(conversation, CHAT_FORMAT));
+        if (tools != null && !tools.isEmpty())
+            body.put("tools", chatCompletionsTools(tools));
+
+        JSONObject json = chatPost(url != null ? url : OPENAI_URL, body, tools, deadline);
+        JSONObject choice = json.getJSONArray("choices").getJSONObject(0);
+        JSONObject message = choice.getJSONObject("message");
+        // Only the members a request accepts are sent back
+        JSONObject state = new JSONObject().put("role", "assistant");
+        if (!message.isNull("content"))
+            state.put("content", message.getString("content"));
+        if (!message.isNull("tool_calls"))
+            state.put("tool_calls", message.getJSONArray("tool_calls"));
+        return chatCompletionsReply(CHAT_FORMAT, json, choice, state);
+    }
+
+    /* The chat completions wire format, shared with OpenRouter which speaks it too. */
+
+    static JSONArray chatCompletionsTools(List<Tool> tools) {
+        JSONArray array = new JSONArray();
+        for (Tool tool : tools)
+            array.put(new JSONObject()
+                    .put("type", "function")
+                    .put("function", new JSONObject()
+                            .put("name", tool.getName())
+                            .put("description", tool.getDescription())
+                            .put("parameters", tool.getInputSchema())));
+        return array;
+    }
+
+    static JSONArray chatCompletionsMessages(Conversation conversation, String format) {
+        JSONArray messages = new JSONArray();
+        String system = conversation.getSystemPrompt();
+        if (system != null && !system.isEmpty())
+            messages.put(new JSONObject().put("role", "system").put("content", system));
+        for (Conversation.Turn turn : conversation.turns())
+            switch (turn.role) {
+                case USER -> messages.put(new JSONObject().put("role", "user").put("content", turn.text));
+                case TOOL_RESULT -> messages.put(new JSONObject()
+                        .put("role", "tool")
+                        .put("tool_call_id", turn.call.getId())
+                        .put("content", turn.error ? "Error: " + turn.text : turn.text));
+                case ASSISTANT -> {
+                    if (turn.state != null && format.equals(turn.format)) {
+                        messages.put((JSONObject) turn.state);
+                        break;
+                    }
+                    JSONObject message = new JSONObject().put("role", "assistant").put("content", turn.text);
+                    if (!turn.calls.isEmpty()) {
+                        JSONArray calls = new JSONArray();
+                        for (ToolCall call : turn.calls)
+                            calls.put(new JSONObject()
+                                    .put("id", call.getId())
+                                    .put("type", "function")
+                                    .put("function", new JSONObject()
+                                            .put("name", call.getName())
+                                            .put("arguments", call.getArguments().toString())));
+                        message.put("tool_calls", calls);
+                    }
+                    messages.put(message);
+                }
+            }
+        return messages;
+    }
+
+    /** Read a chat completions response; "state" is what will be sent back for this turn. */
+    static Reply chatCompletionsReply(String format, JSONObject json, JSONObject choice, JSONObject state) {
+        JSONObject message = choice.getJSONObject("message");
+        String text = message.getString("content", "");
+        String refusal = message.getString("refusal", "");
+        List<ToolCall> calls = new ArrayList<>();
+        JSONArray toolCalls = message.getJSONArray("tool_calls", true);
+        for (int i = 0; i < toolCalls.length(); i++) {
+            JSONObject call = toolCalls.getJSONObject(i);
+            // The result must name the same id, so one is written into the call if the server sent none
+            if (call.getString("id", "").isEmpty())
+                call.put("id", "call_" + i + "_" + System.nanoTime());
+            JSONObject function = call.getJSONObject("function");
+            calls.add(ToolCall.fromText(call.getString("id"), function.getString("name"),
+                    function.isNull("arguments") ? null : function.get("arguments").toString()));
+        }
+        String finish = choice.getString("finish_reason", "stop");
+        Reply.StopReason reason;
+        if ("length".equals(finish))
+            reason = Reply.StopReason.LENGTH;
+        else if ("content_filter".equals(finish) || !refusal.isEmpty())
+            reason = Reply.StopReason.REFUSED;
+        else
+            reason = Reply.StopReason.FINISHED;   // becomes WANTS_TOOLS when there are calls
+        JSONObject usage = json.getJSONObject("usage");
+        return new Reply(format, state, text.isEmpty() ? refusal : text, calls, reason,
+                usage == null ? null : usage.getInt("prompt_tokens"),
+                usage == null ? null : usage.getInt("completion_tokens"));
+    }
+
+    private Reply chatResponses(Conversation conversation, List<Tool> tools, long deadline) throws Exception {
+        JSONObject body = new JSONObject().put("model", model);
+        String system = conversation.getSystemPrompt();
+        if (system != null && !system.isEmpty())
+            body.put("instructions", system);
+        if (reasoningModel) {
+            body.put("reasoning", new JSONObject().put("effort", reasoningEffort));
+            // Lets reasoning items be replayed by an account that does not store responses
+            body.put("include", new JSONArray().put("reasoning.encrypted_content"));
+        } else if (!isProModel(model))
+            body.put("temperature", temperature)
+                    .put("top_p", topP);
+        body.put("input", responsesInput(conversation));
+        JSONArray toolArray = new JSONArray();
+        if (tools != null)
+            for (Tool tool : tools)
+                toolArray.put(new JSONObject()
+                        .put("type", "function")
+                        .put("name", tool.getName())
+                        .put("description", tool.getDescription())
+                        .put("parameters", tool.getInputSchema())
+                        .put("strict", false));   // the default would rewrite optional parameters as required
+        if (webSearch)
+            toolArray.put(new JSONObject().put("type", "web_search"));
+        if (toolArray.length() > 0)
+            body.put("tools", toolArray);
+
+        JSONObject json = chatPost(OPENAI_RESPONSES_URL, body, tools, deadline);
+        String status = json.getString("status", "completed");
+        if ("failed".equals(status) || !json.isNull("error")) {
+            lastErrorBody = json.toString();
+            throw new Exception("OpenAI returned an error: " + lastErrorBody);
+        }
+        StringBuilder text = new StringBuilder();
+        StringBuilder refusal = new StringBuilder();
+        List<ToolCall> calls = new ArrayList<>();
+        JSONArray output = json.getJSONArray("output", true);
+        for (int i = 0; i < output.length(); i++) {
+            JSONObject item = output.getJSONObject(i);
+            String type = item.getString("type", "");
+            if ("function_call".equals(type))
+                calls.add(ToolCall.fromText(item.getString("call_id"), item.getString("name"), item.getString("arguments")));
+            else if ("message".equals(type)) {
+                JSONArray content = item.getJSONArray("content", true);
+                for (int j = 0; j < content.length(); j++) {
+                    JSONObject part = content.getJSONObject(j);
+                    if ("output_text".equals(part.getString("type", "")))
+                        text.append(part.getString("text", ""));
+                    else if ("refusal".equals(part.getString("type", "")))
+                        refusal.append(part.getString("refusal", ""));
+                }
+            }
+        }
+        Reply.StopReason reason = Reply.StopReason.FINISHED;   // becomes WANTS_TOOLS when there are calls
+        if ("incomplete".equals(status)) {
+            JSONObject details = json.getJSONObject("incomplete_details");
+            reason = details != null && "content_filter".equals(details.getString("reason"))
+                    ? Reply.StopReason.REFUSED : Reply.StopReason.LENGTH;
+        } else if (refusal.length() > 0)
+            reason = Reply.StopReason.REFUSED;
+        JSONObject usage = json.getJSONObject("usage");
+        return new Reply(RESPONSES_FORMAT, output, text.length() > 0 ? text.toString() : refusal.toString(), calls, reason,
+                usage == null ? null : usage.getInt("input_tokens"),
+                usage == null ? null : usage.getInt("output_tokens"));
+    }
+
+    private static JSONArray responsesInput(Conversation conversation) {
+        JSONArray input = new JSONArray();
+        for (Conversation.Turn turn : conversation.turns())
+            switch (turn.role) {
+                case USER -> input.put(new JSONObject()
+                        .put("role", "user")
+                        .put("content", new JSONArray()
+                                .put(new JSONObject().put("type", "input_text").put("text", turn.text))));
+                case TOOL_RESULT -> input.put(new JSONObject()
+                        .put("type", "function_call_output")
+                        .put("call_id", turn.call.getId())
+                        .put("output", turn.error ? "Error: " + turn.text : turn.text));
+                case ASSISTANT -> {
+                    if (turn.state != null && RESPONSES_FORMAT.equals(turn.format)) {
+                        JSONArray items = (JSONArray) turn.state;
+                        for (int i = 0; i < items.length(); i++)
+                            input.put(items.getJSONObject(i));
+                        break;
+                    }
+                    if (!turn.text.isEmpty())
+                        input.put(new JSONObject().put("role", "assistant").put("content", turn.text));
+                    for (ToolCall call : turn.calls)
+                        input.put(new JSONObject()
+                                .put("type", "function_call")
+                                .put("call_id", call.getId())
+                                .put("name", call.getName())
+                                .put("arguments", call.getArguments().toString()));
+                }
+            }
+        return input;
     }
 
     /* ----------------------------------------------------------------------

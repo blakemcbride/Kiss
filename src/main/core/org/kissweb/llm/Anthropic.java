@@ -28,6 +28,7 @@ import java.nio.file.Paths;
  * <ul>
  *   <li>Text and multimodal (text + image) chat completions</li>
  *   <li>Streaming and non-streaming response modes</li>
+ *   <li>Multi-turn conversation with tool calling ({@link ToolChat})</li>
  *   <li>Configurable generation parameters (temperature, top-p sampling, max tokens)</li>
  *   <li>Model listing ({@link #getAvailableModels()})</li>
  *   <li>Built-in retry logic and timeout handling</li>
@@ -70,7 +71,7 @@ import java.nio.file.Paths;
  * @author Kiss Web Development Framework
  * @see RestClient
  */
-public class Anthropic {
+public class Anthropic implements ToolChat {
 
     private static String ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
     private static String ANTHROPIC_VERSION = "2023-06-01";
@@ -439,6 +440,152 @@ public class Anthropic {
                        Consumer<String> onToken,
                        Runnable onDone) throws Exception {
         stream(query, null, onToken, onDone);
+    }
+
+    /* ----------------------------------------------------------------------
+     * Conversation with tool calling
+     * ---------------------------------------------------------------------- */
+
+    private static final String FORMAT = "anthropic";
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Uses the Messages API without streaming; the default timeout is 10 minutes.  The
+     * configured max tokens, temperature or top-p, endpoint URL and web search apply as for
+     * {@link #send(String)}.  The assistant's content blocks, thinking blocks and signatures
+     * included, are kept and sent back unchanged.  A turn the provider pauses during its own web
+     * search is continued within the same call.</p>
+     */
+    @Override
+    public Reply chat(Conversation conversation, List<Tool> tools, Duration timeout) throws Exception {
+        long deadline = ChatHttp.deadline(timeout, Duration.ofMinutes(10));
+        lastHttpStatus = 0;
+        lastErrorBody = null;
+        lastResponse = null;
+
+        JSONObject body = new JSONObject()
+                .put("model", model)
+                .put("max_tokens", maxTokens);
+        if (temperatureSet)
+            body.put("temperature", temperature);
+        else if (topPSet)
+            body.put("top_p", topP);
+        String system = conversation.getSystemPrompt();
+        if (system != null && !system.isEmpty())
+            body.put("system", system);
+        JSONArray toolArray = new JSONArray();
+        if (tools != null)
+            for (Tool tool : tools)
+                toolArray.put(new JSONObject()
+                        .put("name", tool.getName())
+                        .put("description", tool.getDescription())
+                        .put("input_schema", tool.getInputSchema()));
+        if (webSearch)
+            toolArray.put(new JSONObject()
+                    .put("type", "web_search_20250305")
+                    .put("name", "web_search"));
+        if (toolArray.length() > 0)
+            body.put("tools", toolArray);
+        JSONArray messages = chatMessages(conversation);
+        body.put("messages", messages);
+
+        JSONArray content = new JSONArray();   // all the blocks of this turn
+        int inputTokens = 0, outputTokens = 0;
+        boolean counted = false;
+        String stop;
+        for (int pauses = 0; ; pauses++) {
+            HttpResponse<String> resp = ChatHttp.post(
+                    HttpRequest.newBuilder(URI.create(url != null ? url : ANTHROPIC_URL))
+                            .header("x-api-key", apiKey)
+                            .header("anthropic-version", ANTHROPIC_VERSION),
+                    body, deadline);
+            lastHttpStatus = resp.statusCode();
+            if (lastHttpStatus / 100 != 2) {
+                lastErrorBody = resp.body();
+                throw ChatHttp.failure("Anthropic", lastHttpStatus, lastErrorBody, tools);
+            }
+            JSONObject json = new JSONObject(resp.body());
+            lastResponse = json;
+            JSONArray part = json.getJSONArray("content", true);
+            for (int i = 0; i < part.length(); i++)
+                content.put(part.getJSONObject(i));
+            JSONObject usage = json.getJSONObject("usage");
+            if (usage != null) {
+                counted = true;
+                inputTokens += usage.getInt("input_tokens", 0)
+                        + usage.getInt("cache_creation_input_tokens", 0)
+                        + usage.getInt("cache_read_input_tokens", 0);
+                outputTokens += usage.getInt("output_tokens", 0);
+            }
+            stop = json.getString("stop_reason", "end_turn");
+            if (!"pause_turn".equals(stop) || pauses >= 9)
+                break;
+            messages.put(new JSONObject().put("role", "assistant").put("content", part));
+        }
+
+        StringBuilder text = new StringBuilder();
+        List<ToolCall> calls = new ArrayList<>();
+        for (int i = 0; i < content.length(); i++) {
+            JSONObject block = content.getJSONObject(i);
+            String type = block.getString("type", "");
+            if ("text".equals(type))
+                text.append(block.getString("text", ""));
+            else if ("tool_use".equals(type))
+                calls.add(new ToolCall(block.getString("id"), block.getString("name"), block.getJSONObject("input")));
+        }
+        Reply.StopReason reason = switch (stop) {
+            case "tool_use" -> Reply.StopReason.WANTS_TOOLS;
+            case "max_tokens", "model_context_window_exceeded", "pause_turn" -> Reply.StopReason.LENGTH;
+            case "refusal" -> Reply.StopReason.REFUSED;
+            default -> Reply.StopReason.FINISHED;
+        };
+        return new Reply(FORMAT, content, text.toString(), calls, reason,
+                counted ? inputTokens : null, counted ? outputTokens : null);
+    }
+
+    /** Translate the turns; consecutive user text and tool results share one user message. */
+    private static JSONArray chatMessages(Conversation conversation) {
+        JSONArray messages = new JSONArray();
+        JSONArray userContent = null;
+        for (Conversation.Turn turn : conversation.turns()) {
+            if (turn.role == Conversation.Role.ASSISTANT) {
+                userContent = null;
+                JSONArray content;
+                if (turn.state != null && FORMAT.equals(turn.format))
+                    content = (JSONArray) turn.state;
+                else {
+                    content = new JSONArray();
+                    if (!turn.text.isEmpty())
+                        content.put(new JSONObject().put("type", "text").put("text", turn.text));
+                    for (ToolCall call : turn.calls)
+                        content.put(new JSONObject()
+                                .put("type", "tool_use")
+                                .put("id", call.getId())
+                                .put("name", call.getName())
+                                .put("input", call.getArguments()));
+                }
+                if (content.length() > 0)
+                    messages.put(new JSONObject().put("role", "assistant").put("content", content));
+                continue;
+            }
+            if (userContent == null) {
+                userContent = new JSONArray();
+                messages.put(new JSONObject().put("role", "user").put("content", userContent));
+            }
+            if (turn.role == Conversation.Role.USER)
+                userContent.put(new JSONObject().put("type", "text").put("text", turn.text));
+            else {
+                JSONObject result = new JSONObject()
+                        .put("type", "tool_result")
+                        .put("tool_use_id", turn.call.getId())
+                        .put("content", turn.text);
+                if (turn.error)
+                    result.put("is_error", true);
+                userContent.put(result);
+            }
+        }
+        return messages;
     }
 
     /* ----------------------------------------------------------------------

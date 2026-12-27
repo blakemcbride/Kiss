@@ -23,9 +23,12 @@ import java.util.stream.Stream;
 /**
  * Provides an interface to the Ollama AI server.
  *
+ * <p>Besides {@code send} and {@code chat(List)}, it supports multi-turn conversation with tool
+ * calling through {@link ToolChat}.</p>
+ *
  * @see <a href="https://ollama.com">Ollama project</a>
  */
-public class Ollama {
+public class Ollama implements ToolChat {
 
     private static final Logger logger = LogManager.getLogger(Ollama.class);
     private static final Pattern thinkPattern = Pattern.compile("(?s).*<think>(.*?)</think>(.*)"); // for integration with ollama
@@ -36,6 +39,9 @@ public class Ollama {
      *  much slower than a normal REST call, so this defaults far higher than RestClient's default.
      *  Tunable via {@link #setTimeoutSeconds(int)}. */
     private int requestTimeoutSeconds = 300;
+    private int contextLength;          // for ToolChat calls; 0 means the server's default
+    private int chatStatus;             // HTTP status and body of the last ToolChat call
+    private String chatResponseString;
 
     /**
      * Create a new Ollama client using the default local server.
@@ -332,6 +338,103 @@ public class Ollama {
         return full.toString();
     }
 
+    private static final String FORMAT = "ollama";
+
+    /**
+     * Sets the context length, in tokens, requested for {@link ToolChat} calls ({@code num_ctx}).
+     * Ollama silently drops the oldest part of a request that exceeds the context, and its default can be
+     * too small for a list of tools and their results.  A larger context uses more memory on the server.
+     *
+     * @param tokens the context length, or 0 for the server's default
+     */
+    public void setContextLength(int tokens) {
+        contextLength = tokens;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Posts to {@code /api/chat} without streaming; the default timeout is the one set by
+     * {@link #setTimeoutSeconds(int)}.  The assistant message, thinking included, is kept and sent
+     * back unchanged.  A model without tool support throws {@link ToolsNotSupportedException}.</p>
+     */
+    @Override
+    public Reply chat(Conversation conversation, List<Tool> tools, Duration timeout) throws Exception {
+        if (model == null || model.isEmpty())
+            throw new Exception("Model not set");
+        long deadline = ChatHttp.deadline(timeout, Duration.ofSeconds(requestTimeoutSeconds));
+        restClient = null;
+        chatStatus = 0;
+        chatResponseString = null;
+
+        JSONObject body = new JSONObject()
+                .put("model", model)
+                .put("messages", chatMessages(conversation))
+                .put("stream", false);
+        if (tools != null && !tools.isEmpty())
+            body.put("tools", OpenAI.chatCompletionsTools(tools));
+        if (contextLength > 0)
+            body.put("options", new JSONObject().put("num_ctx", contextLength));
+
+        HttpResponse<String> resp = ChatHttp.post(HttpRequest.newBuilder(URI.create(URL + "chat")), body, deadline);
+        chatStatus = resp.statusCode();
+        chatResponseString = resp.body();
+        if (chatStatus / 100 != 2)
+            throw ChatHttp.failure("Ollama", chatStatus, chatResponseString, tools);
+        JSONObject json = new JSONObject(chatResponseString);
+        if (!json.isNull("error"))
+            throw new Exception("Ollama error: " + json.getString("error"));
+
+        JSONObject message = json.getJSONObject("message");
+        List<ToolCall> calls = new ArrayList<>();
+        JSONArray toolCalls = message.getJSONArray("tool_calls", true);
+        for (int i = 0; i < toolCalls.length(); i++) {
+            JSONObject call = toolCalls.getJSONObject(i);
+            JSONObject function = call.getJSONObject("function");
+            calls.add(ToolCall.fromText(call.getString("id"), function.getString("name"),
+                    function.isNull("arguments") ? null : function.get("arguments").toString()));
+        }
+        Reply.StopReason reason = "length".equals(json.getString("done_reason", "stop"))
+                ? Reply.StopReason.LENGTH : Reply.StopReason.FINISHED;   // FINISHED becomes WANTS_TOOLS with calls
+        return new Reply(FORMAT, message, message.getString("content", ""), calls, reason,
+                json.getInt("prompt_eval_count"), json.getInt("eval_count"));
+    }
+
+    private static JSONArray chatMessages(Conversation conversation) {
+        JSONArray messages = new JSONArray();
+        String system = conversation.getSystemPrompt();
+        if (system != null && !system.isEmpty())
+            messages.put(new JSONObject().put("role", "system").put("content", system));
+        for (Conversation.Turn turn : conversation.turns())
+            switch (turn.role) {
+                case USER -> messages.put(new JSONObject().put("role", "user").put("content", turn.text));
+                case TOOL_RESULT -> messages.put(new JSONObject()
+                        .put("role", "tool")
+                        .put("tool_name", turn.call.getName())
+                        .put("tool_call_id", turn.call.getId())
+                        .put("content", turn.error ? "Error: " + turn.text : turn.text));
+                case ASSISTANT -> {
+                    if (turn.state != null && FORMAT.equals(turn.format)) {
+                        messages.put((JSONObject) turn.state);
+                        break;
+                    }
+                    JSONObject message = new JSONObject().put("role", "assistant").put("content", turn.text);
+                    if (!turn.calls.isEmpty()) {
+                        JSONArray calls = new JSONArray();
+                        for (ToolCall call : turn.calls)
+                            calls.put(new JSONObject()
+                                    .put("id", call.getId())
+                                    .put("function", new JSONObject()
+                                            .put("name", call.getName())
+                                            .put("arguments", call.getArguments())));
+                        message.put("tool_calls", calls);
+                    }
+                    messages.put(message);
+                }
+            }
+        return messages;
+    }
+
     /**
      * Set the model to use for generating text.
      *
@@ -411,7 +514,7 @@ public class Ollama {
      * @return the HTTP response code
      */
     public int getResponseCode() {
-        return restClient == null ? 0 : restClient.getResponseCode();
+        return restClient == null ? chatStatus : restClient.getResponseCode();
     }
 
     /**
@@ -420,6 +523,6 @@ public class Ollama {
      * @return the response string for the last call
      */
     public String getResponseString() {
-        return restClient == null ? null : restClient.getResponseString();
+        return restClient == null ? chatResponseString : restClient.getResponseString();
     }
 }
