@@ -4,7 +4,10 @@
 'use strict';
 
 Utils.afterComponentsLoaded(async function () {
-    if (SystemInfo.backendUrl) {
+    if (SystemInfo.developmentBackendUrl && !SystemInfo.controlCache) {
+        // explicit backend URL during development (controlCache is true in production)
+        Server.setURL(SystemInfo.developmentBackendUrl);
+    } else if (SystemInfo.backendUrl) {
         // explicit backend URL
         Server.setURL(SystemInfo.backendUrl);
     } else if (SystemInfo.sameOriginBackend) {

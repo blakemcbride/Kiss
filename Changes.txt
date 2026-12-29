@@ -120,3 +120,11 @@ Kiss change log
   or that has none, is now treated as such throughout: develop runs only the back end, and
   start-frontend and stop-frontend say that there is no front end. "new-app --no-frontend" creates
   an application with only a back end. See "Applications Without a Front End" in the book.
+
+- Several front ends can share one back end, each as a project of its own with its own Kiss.jar.
+  An application with no src/main/backend is treated as a front end only: bld downloads nothing,
+  does not use Tomcat, and makes a WAR of the front end. "new-app --no-backend" creates one.
+  SystemInfo.developmentBackendUrl is new; to use it in an existing application, copy the first
+  test in index.js from Kiss. See "Several Front Ends on One Back End" in the book. The scripts
+  remove-frontend, remove-backend, and make-frontend are no longer needed and are gone; delete
+  them from existing applications (remove-frontend also deletes the .git directory).

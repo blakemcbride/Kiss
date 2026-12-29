@@ -224,6 +224,18 @@ public class KissTasks {
     }
 
     /**
+     * Whether the application has a back end.  If not, it is a front end that uses the back end of another
+     * application: no jars are downloaded, Tomcat is not used, and the war file has only the front end.
+     * <br><br>
+     * By default, true if the application has a src/main/backend directory.
+     *
+     * @return true if it does
+     */
+    protected boolean usesBackend() {
+        return exists("src/main/backend");
+    }
+
+    /**
      * The file name of the war file.
      *
      * @return the file name, without a directory
@@ -294,12 +306,15 @@ public class KissTasks {
      */
     public void listTasks() {
         println("");
-        final boolean frontend = usesFrontend();
+        final boolean backend = usesBackend();
+        final boolean frontend = usesFrontend() || !backend;
         println("develop                  build and run the entire system in the foreground");
-        println("start-backend            build and run backend in the background");
+        if (backend)
+            println("start-backend            build and run backend in the background");
         if (frontend)
             println("start-frontend           build and run frontend in the background");
-        println("stop-backend             stop the background backend");
+        if (backend)
+            println("stop-backend             stop the background backend");
         if (frontend)
             println("stop-frontend            stop the background frontend");
         println("build                    build the entire system but don't run it");
@@ -311,13 +326,15 @@ public class KissTasks {
         println("ideclean                 + IDE files");
         println("");
 
-        println("javadoc                  build javadoc files");
-        println("");
+        if (backend) {
+            println("javadoc                  build javadoc files");
+            println("");
 
-        println("libs                     download foreign jar files");
-        println("setup-tomcat             set up tomcat");
-        println("unit-tests               build the system for unit testing (KissUnitTest.jar)");
-        println("");
+            println("libs                     download foreign jar files");
+            println("setup-tomcat             set up tomcat");
+            println("unit-tests               build the system for unit testing (KissUnitTest.jar)");
+            println("");
+        }
         println("Options (any position):");
         printPortOptions();
         println("");
@@ -346,6 +363,8 @@ public class KissTasks {
      */
     public void build() {
         war();
+        if (!usesBackend())
+            return;
         setupTomcat();
         deployWar();
         javadoc();
@@ -357,6 +376,8 @@ public class KissTasks {
     public void libs() {
         if (!KissJar.isSource())
             KissJar.unpack(usesFrontend());
+        if (!usesBackend())
+            return;
         downloadAll(foreignLibs);
         pom();
     }
@@ -401,6 +422,8 @@ public class KissTasks {
      * Build the system for unit testing. (KissUnitTest.jar)
      */
     public void unitTests() {
+        if (noBackend())
+            return;
         final String name = "KissUnitTest";
         final String workDir = BUILDDIR + "/" + name;
         final String jarName = workDir + ".jar";
@@ -517,6 +540,10 @@ public class KissTasks {
         if (exists("src/main/frontend"))
             copyTree("src/main/frontend", explodedDir);
         writeToFile(explodedDir + "/META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n");
+        if (!usesBackend()) {
+            afterStage(explodedDir);
+            return;
+        }
         // Exclude oauth.db (and SQLite's transactional sidecar files) ---
         // these are the runtime persistence files for the OAuth
         // authorization server.  They only exist in the deployed
@@ -547,15 +574,21 @@ public class KissTasks {
      * Build the system and create the deployable WAR file.
      */
     public void war() {
+        final boolean backend = usesBackend();
         buildSystem();
         final String problem = KissJar.isSource() ? null : KissJar.checkIndex();
         if (problem != null)
             throw new RuntimeException(problem);
         if (exists(explodedDir + "/index.html"))
-            stampVersion(explodedDir);
-        stageWebXml("web-secure.xml");
+            stampVersion(explodedDir, backend);
+        if (!backend && !KissJar.setsBackendUrl())
+            println("\n***** WARNING *****\nSystemInfo.backendUrl is not set in src/main/frontend/SystemInfo.js, so the front end in\n"
+                    + "the war file will look for the back end at its own address.\n");
+        if (backend)
+            stageWebXml("web-secure.xml");
         createJar(explodedDir, BUILDDIR + "/" + warName());
-        stageWebXml("web-unsafe.xml");
+        if (backend)
+            stageWebXml("web-unsafe.xml");
         // Un-stamp the staged frontend files.  stampVersion() rewrote these in place
         // (production cache-busting); the WAR has already captured the stamped copies.
         // copyTree() in a later buildSystem() is mtime-incremental and would NOT overwrite
@@ -590,6 +623,8 @@ public class KissTasks {
      * Unpack and install tomcat
      */
     public void setupTomcat() {
+        if (noBackend())
+            return;
         installTomcat(tomcatVer);
     }
 
@@ -602,8 +637,14 @@ public class KissTasks {
      * 4. deploy the war file to the local tomcat<br>
      * 5. run the local tomcat backend<br>
      * 6. run the local tomcat frontend, if the application has one<br>
+     * <br>
+     * If the application has no back end, only the front end is run.
      */
     public void develop() {
+        if (!usesBackend()) {
+            developFrontend();
+            return;
+        }
         final boolean frontend = usesFrontend();
         Process proc = null;
         buildSystem();
@@ -633,6 +674,21 @@ public class KissTasks {
     }
 
     /**
+     * Run a front end that has no back end of its own.
+     */
+    private void developFrontend() {
+        libs();
+        final Process proc = runBackground("java -jar SimpleWebServer.jar -d src/main/frontend -p " + frontendPort);
+        println("***** SERVER IS RUNNING *****");
+        warnIndex();
+        println("You can browse to http://localhost:" + frontendPort);
+        println("The backend this front end uses must be running too");
+        println("hit any key to stop the server");
+        readChar();
+        killProcess(proc);
+    }
+
+    /**
      * Build and run the back-end asynchronously
      * <br><br>
      * 1. download needed jar files<br>
@@ -642,6 +698,8 @@ public class KissTasks {
      * 5. run the local tomcat backend<br>
      */
     public void startBackend() {
+        if (noBackend())
+            return;
         buildSystem();
         setupTomcat();
         removeDeployedWar();
@@ -663,6 +721,8 @@ public class KissTasks {
      * Stop the backend development server
      */
     public void stopBackend() {
+        if (noBackend())
+            return;
         shutdownTomcat();
     }
 
@@ -673,7 +733,7 @@ public class KissTasks {
         if (noFrontend())
             return;
         if (!KissJar.isSource())
-            KissJar.unpack(true);
+            KissJar.unpack(usesFrontend());
         runBackground("java -jar SimpleWebServer.jar -d src/main/frontend -p " + frontendPort);
         println("To stop the frontend, type 'bld stop-frontend'");
     }
@@ -691,9 +751,19 @@ public class KissTasks {
      * Tell the developer if there is no front end to start or stop.
      */
     private boolean noFrontend() {
-        if (usesFrontend())
+        if (usesFrontend() || !usesBackend())
             return false;
         println("This application has no Kiss front end.  Use 'bld develop' or 'bld start-backend'.");
+        return true;
+    }
+
+    /**
+     * Tell the developer if there is no back end for what was asked.
+     */
+    private boolean noBackend() {
+        if (usesBackend())
+            return false;
+        println("This application has only a front end.  Use 'bld develop', 'bld start-frontend' or 'bld war'.");
         return true;
     }
 
@@ -701,6 +771,8 @@ public class KissTasks {
      * build the javdoc files
      */
     public void javadoc() {
+        if (noBackend())
+            return;
         libs();
         final String overview = exists("JavaDocOverview.html") ? "JavaDocOverview.html" : null;
         if (KissJar.isSource())

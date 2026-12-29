@@ -204,6 +204,15 @@ class KissJar {
     }
 
     /**
+     * Does the application's SystemInfo.js say where the back end is?  One without a SystemInfo.js does that
+     * in a way of its own.
+     */
+    static boolean setsBackendUrl() {
+        final File info = new File(FRONTEND + "SystemInfo.js");
+        return !info.exists() || Pattern.compile("(?m)^\\s*SystemInfo\\.backendUrl\\s*=").matcher(text(info)).find();
+    }
+
+    /**
      * Check the script in the application's index.html.  Kiss allows a browser to run only the script it was
      * built with, so with any other the page is blank when Tomcat serves it.
      *

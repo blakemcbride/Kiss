@@ -1,0 +1,8 @@
+# The files in the top directory of an application that has a back end, in addition to those in "files".
+build-dist
+is-tomcat-running
+kill-tomcat
+pom.xml
+schema.sql
+schema.sqlite
+view-log

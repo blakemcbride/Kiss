@@ -5,15 +5,20 @@
 # This clone of Kiss is not changed.  Keep it: upgrade-kiss is run from it too.
 
 FRONTEND=1
+BACKEND=1
 if [ "$1" = "--no-frontend" ]; then
 	FRONTEND=
+	shift
+elif [ "$1" = "--no-backend" ]; then
+	BACKEND=
 	shift
 fi
 if [ $# -ne 1 ] || [ "${1#-}" != "$1" ]; then
 	echo
-	echo "Usage: $0 [--no-frontend] path-to-new-application"
+	echo "Usage: $0 [--no-frontend | --no-backend] path-to-new-application"
 	echo
 	echo '--no-frontend makes one with only a back end, such as an MCP or REST server.'
+	echo '--no-backend makes one with only a front end, for the back end of another application.'
 	echo 'The directory is created.  It may exist if it is empty except for .git or .svn.'
 	exit 1
 fi
@@ -38,7 +43,13 @@ if [ -e "$APP" ] && { [ ! -d "$APP" ] || ls -A "$APP" | grep -qvxE '\.git|\.svn'
 fi
 
 # The files of a new application.  upgrade-kiss, below, adds those that are part of Kiss.
-FILES="src/main/backend src/main/precompiled AI/ApplicationDetails.md $(grep -v '^#' app-files/files)"
+FILES="AI/ApplicationDetails.md $(grep -v '^#' app-files/files)"
+TASKS=app-files/Tasks.java
+if [ -n "$BACKEND" ]; then
+	FILES="$FILES src/main/backend src/main/precompiled $(grep -v '^#' app-files/files-backend)"
+else
+	TASKS=app-files/Tasks-frontend.java
+fi
 if [ -n "$FRONTEND" ]; then
 	FILES="$FILES src/main/frontend $(grep -v '^#' app-files/files-frontend)"
 fi
@@ -46,7 +57,9 @@ fi
 mkdir -p "$APP" &&
 tar -cf - --exclude=src/main/frontend/kiss --exclude=ag-grid-community.min.noStyle.js --exclude=ckeditor.js \
 	--exclude='oauth.db*' --exclude='oauth.ini*' $FILES | tar -xf - -C "$APP" &&
-cp app-files/Tasks.java "$APP/src/main/precompiled/Tasks.java" &&
+mkdir -p "$APP/src/main/precompiled" &&
+cp $TASKS "$APP/src/main/precompiled/Tasks.java" &&
+if [ -z "$BACKEND" ]; then cat app-files/SystemInfo-frontend.js >> "$APP/src/main/frontend/SystemInfo.js"; fi &&
 if [ -n "$FRONTEND" ]; then cat app-files/gitignore; else grep -v '^/src/main/frontend/' app-files/gitignore; fi >> "$APP/.gitignore" &&
 OUT=$(./upgrade-kiss "$APP" 2>&1) &&
 OUT=$(cd "$APP" && ./bld libs 2>&1)
@@ -65,7 +78,10 @@ echo "Your new application is in $APP"
 echo
 echo "  1. If you develop more than one, give it its own portBase in src/main/precompiled/Tasks.java."
 echo "  2. In that directory, run ./bld develop"
-if [ -n "$FRONTEND" ]; then
+if [ -z "$BACKEND" ]; then
+	echo "  3. Go to http://localhost:8100 (or your portBase).  The back end must be running."
+	echo "     Its address is at the end of src/main/frontend/SystemInfo.js."
+elif [ -n "$FRONTEND" ]; then
 	echo "  3. Go to http://localhost:8000 (or your portBase), and log in as kiss with password: password"
 else
 	echo "  3. The back end is at http://localhost:8001 (or your portBase + 1)."

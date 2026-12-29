@@ -31,6 +31,10 @@ SystemInfo.stateStore = 'session';  // EDIT-4
 // When set, also add this origin to the connect-src of the CSP in SecurityHeadersFilter.
 //SystemInfo.backendUrl = 'https://[YOUR-URL]/[back-end]';
 
+// The same during development (app-mode in index.html), for a front-end that does not use the
+// back-end one port above it, such as one of several that share a back-end.  Ignored in production.
+//SystemInfo.developmentBackendUrl = 'http://localhost:8001';
+
 // True when this copy of the front-end is served by the back end itself (same
 // origin).  The source ships false; the build system stamps true into the
 // copies Tomcat serves (the development webapps/ROOT and the production WAR).

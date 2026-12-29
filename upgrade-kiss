@@ -40,7 +40,11 @@ OLD=$(version "$APP/libs/Kiss.jar")
 
 # These jars are part of Kiss.  Two versions of one must not be there together.
 mkdir -p "$APP/libs"
-for jar in libs/abcl.jar libs/commons-*.jar; do
+JARS=$(echo libs/commons-*.jar)
+if [ -d "$APP/src/main/backend" ]; then
+	JARS="$JARS libs/abcl.jar"
+fi
+for jar in $JARS; do
 	name=${jar##*/}
 	for old in "$APP"/libs/"${name%-*}"-[0-9]*.jar; do
 		if [ -f "$old" ] && [ "${old##*/}" != "$name" ]; then

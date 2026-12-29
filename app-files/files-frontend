@@ -1,11 +1,5 @@
 # The files in the top directory of an application that has a front end, in addition to those in "files".
-make-frontend
-make-frontend.cmd
 package.json
-remove-backend
-remove-backend.cmd
-remove-frontend
-remove-frontend.cmd
 serve
 serve.cmd
 start-electron.js

@@ -359,6 +359,16 @@ public class KissBuildUtils {
      * @param explodedDir the staged (exploded WAR) directory containing index.html and SystemInfo.js
      */
     public static void stampVersion(String explodedDir) {
+        stampVersion(explodedDir, true);
+    }
+
+    /**
+     * Stamp production cache-busting values into the WAR's frontend copies, as {@link #stampVersion(String)} does.
+     *
+     * @param explodedDir the staged (exploded WAR) directory containing index.html and SystemInfo.js
+     * @param sameOriginBackend whether the WAR contains the back end the front end is to use
+     */
+    public static void stampVersion(String explodedDir, boolean sameOriginBackend) {
         final String uuid = java.util.UUID.randomUUID().toString();
         final String date = java.time.LocalDate.now().toString();
         try {
@@ -383,8 +393,9 @@ public class KissBuildUtils {
         } catch (java.io.IOException e) {
             throw new RuntimeException("Failed to stamp version into WAR frontend files", e);
         }
-        //  A WAR is always served by the back end itself.
-        stampSameOriginBackend(explodedDir);
+        //  A WAR that has the back end is served by the back end itself.
+        if (sameOriginBackend)
+            stampSameOriginBackend(explodedDir);
     }
 
     /**

@@ -53,7 +53,7 @@ FRONTEND=
 if grep -qs 'kiss/' src/main/frontend/index.html; then
 	FRONTEND=1
 fi
-NEEDED=("$KISS/app-files/files")
+NEEDED=("$KISS/app-files/files" "$KISS/app-files/files-backend")
 [ -n "$FRONTEND" ] && NEEDED+=("$KISS/app-files/files-frontend")
 
 # What belongs to Kiss

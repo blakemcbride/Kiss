@@ -338,7 +338,7 @@ Utils.afterComponentsLoaded(function () {
 The resolution order is:
 
 \begin{enumerate}
-  \item \textbf{Explicit configuration.}  \texttt{SystemInfo.backendUrl}, when set, always wins.  Use it for split deployments, or whenever the conventions below do not apply.
+  \item \textbf{Explicit configuration.}  \texttt{SystemInfo.backendUrl}, when set, always wins, except that \texttt{SystemInfo.developmentBackendUrl}, when set, is used during development.  Use it for split deployments, or whenever the conventions below do not apply.
   \item \textbf{Served by the backend itself.}  \texttt{SystemInfo.sameOriginBackend}\index{sameOriginBackend} is \texttt{false} in the source tree, but the build system stamps it \texttt{true} into every copy of the front end that Tomcat serves --- the production WAR (during \texttt{./bld war}) and the development \texttt{tomcat/webapps/ROOT} (during \texttt{develop}/\texttt{start-backend}).  A stamped page calls the backend at its own origin, which makes browsing the Tomcat origin directly, and any production port, work with no configuration.  Never set this by hand.
   \item \textbf{Electron.}  Pages loaded from \texttt{file://} default to \texttt{http://localhost:8001}, the backend of the default port block; an application with a different \texttt{portBase} sets \texttt{SystemInfo.backendUrl} instead.
   \item \textbf{Development.}  An unstamped page on a local dev port came from the front-end static server, and under the Kiss port-block convention (Section~\ref{sec:build-ports}) the backend runs one port above it.  This derivation works for any \texttt{portBase} with no front-end changes.

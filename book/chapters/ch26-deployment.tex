@@ -127,19 +127,18 @@ Serve the frontend as static files using any web server:
 
 \subsection{Backend Server}
 
-Deploy the WAR file (or just the backend portion) to a servlet container.
+Deploy the WAR file to a servlet container.  When the front end and the back end are separate projects, each makes its own WAR (Section~\ref{sec:build-frontends}).
 
 \subsection{Connecting Them}
 
-Configure the backend URL in the frontend's \texttt{index.js} by setting \texttt{SystemInfo.backendUrl} before the framework initializes:
+Set the backend URL in the frontend's \texttt{SystemInfo.js}:
 
 \begin{lstlisting}[style=javascript]
-// In index.js, before Server initialization
 SystemInfo.backendUrl = "https://api.myapp.com";
 \end{lstlisting}
 
 \noindent
-The frontend's \texttt{Server.js} checks for this value and uses it as the base URL for all backend calls.  When not set, it assumes the backend is co-located (same origin).
+The frontend's \texttt{index.js} uses this value as the base URL for all backend calls.  When not set, it assumes the backend is co-located (same origin).
 
 \begin{notebox}
 In a split deployment, update \texttt{web-secure.xml} to include the frontend's origin in the CORS allowed-origins list.

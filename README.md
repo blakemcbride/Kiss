@@ -43,7 +43,8 @@ additional compiles or deploys.
 
 This creates an application in a directory of its own, with the example application as
 its starting point and all of Kiss in one file, `libs/Kiss.jar`.  With `--no-frontend` it has only a
-back end, such as for an MCP or REST server.
+back end, such as for an MCP or REST server.  With `--no-backend` it has only a front end, for the
+back end of another application; several front ends can share one back end.
 
 ### Upgrading an application
 

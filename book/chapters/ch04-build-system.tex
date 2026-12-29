@@ -84,6 +84,7 @@ The methods meant to be overridden are these:
 \texttt{databaseDrivers} & The database drivers to download.  All of them by default; to choose, call \texttt{postgresql}, \texttt{sqlite}, \texttt{sqlServer}, or \texttt{oracle}. \\
 \texttt{pomLocalJars} & Describes in \texttt{pom.xml} the JARs that are not downloaded (Section~\ref{sec:build-pom}). \\
 \texttt{usesFrontend} & Whether the application uses the Kiss front end (Section~\ref{sec:build-nofrontend}).  By default, if \texttt{index.html} refers to the \texttt{kiss} directory. \\
+\texttt{usesBackend} & Whether the application has a back end (Section~\ref{sec:build-frontends}).  By default, if there is a \texttt{src/main/backend} directory. \\
 \texttt{warName} & The file name of the WAR in \texttt{work/}.  \texttt{Kiss.war} by default. \\
 \texttt{afterStage} & Called when \texttt{work/exploded} has been filled and before it is packaged or run, for an application that has files to add.  Does nothing by default. \\
 \bottomrule
@@ -167,6 +168,55 @@ Anything the application does have in \texttt{src/main/frontend}, such as a sing
 There is nothing to configure.  An application that is not recognized correctly can say so itself by overriding \texttt{usesFrontend} in \texttt{Tasks.java}.  The choice is not permanent: with an \texttt{index.html} that refers to \texttt{kiss}, the next \texttt{bld} unpacks the framework.
 
 To begin such an application, use \texttt{./new-app --no-frontend} (Section~\ref{sec:setup-new-app}).
+
+\section{Several Front Ends on One Back End}
+\label{sec:build-frontends}
+
+One back end can serve several front ends\index{front-end-only application}: one for the office staff, one for mobile devices, one for customers.  Each front end is a project of its own, with its own repository, port, and WAR.  They can therefore be released separately, and each can be upgraded to a new version of Kiss when it suits.  The back end is a project too, and may have a front end of its own or none (Section~\ref{sec:build-nofrontend}).
+
+\begin{lstlisting}[style=shell]
+./new-app --no-frontend ~/MyServer   # the back end
+./new-app --no-backend ~/Office      # a front end
+./new-app --no-backend ~/Mobile      # another
+\end{lstlisting}
+
+\noindent
+\texttt{bld} recognizes a front-end-only project by the absence of \texttt{src/main/backend}.  For such a project,
+
+\begin{itemize}
+  \item the front-end framework is unpacked from \texttt{Kiss.jar} as usual, but no libraries are downloaded and Tomcat is not installed;
+  \item \texttt{./bld develop} runs only the front-end server;
+  \item \texttt{./bld war} makes a WAR with only the front end, stamped so that browsers load the new version;
+  \item the tasks for a back end are not listed, and only say that there is none.
+\end{itemize}
+
+\noindent
+Give each project its own \texttt{portBase}, and a \texttt{warName} if several are deployed on one server.
+
+\subsection{Finding the Back End}
+
+A front end finds the back end from two settings at the end of its \texttt{SystemInfo.js}:
+
+\begin{lstlisting}[style=javascript]
+// Used during development
+SystemInfo.developmentBackendUrl =
+    'http://' + window.location.hostname + ':8001';
+// Used in production
+SystemInfo.backendUrl = 'https://www.example.com/server';
+\end{lstlisting}
+
+\noindent
+Which one applies is decided by \texttt{app-mode} in \texttt{index.html}, which \texttt{./bld war} sets to \texttt{production}.  It warns you if \texttt{backendUrl} is not set.  If the WARs are on the same server as the back end, and the back end is the root application, use \texttt{window.location.origin}.
+
+A front end at another address than the back end must be allowed by it: add its origin to \texttt{cors.allowed.origins} in the back end's \texttt{src/main/WEB-INF/web-secure.xml}.  During development every origin is allowed.
+
+\begin{notebox}
+Front ends at the same address share browser storage.  If \texttt{SystemInfo.stateStore} is \texttt{'local'}, logging in to one of them also changes the login of the others.  The default, \texttt{'session'}, keeps each browser tab separate.
+\end{notebox}
+
+\begin{notebox}
+The security headers of Section~\ref{sec:security-headers} are sent by Java code in the back end.  A front-end-only WAR has none, so configure the web server in front of it to send them.
+\end{notebox}
 
 \section{IDE Integration via Ant (\texttt{build.xml})}
 \label{sec:build-ant}

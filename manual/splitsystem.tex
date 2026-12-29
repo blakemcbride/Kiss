@@ -92,60 +92,57 @@ Upgrading a back-end-only project is done the same way as upgrading a full syste
 @section Front-end-only System
 
 A front-end-only system is a complete system minus the back-end portion of the system.
-The git repo is also deleted since it is meaningless in this scenario.
+It uses the back-end of another system.  Several of them can use the same back-end.
 
 @subsection Creating
 
-In order to create a front-end-only system you start with a new
-application made by @code{new-app} and delete the back-end
-portion.  That leaves you with a front-end-only system.  However, before
-doing that, you must install the third-party libraries.  The following
-commands will accomplish this whole process.
+Run the following in the @emph{Kiss} clone, once for each front-end:
 
 @example
-./bld libs                   (Linux or macOS)
-./remove-backend remove
+./new-app --no-backend ~/MyFrontend     (Linux or macOS)
     or
-bld libs                     (Windows)
-remove-backend remove
+new-app --no-backend \MyFrontend        (Windows)
 @end example
 
-Once these command have been run, what you have left is a front-end-only system.  The git 
-repository it came in will have been deleted as well as the back-end portion of the system.
-The procedure for developing, deploying, and upgrading the system will be slightly modified as 
-described herein.
-
+Each is a system of its own.  @emph{bld} sees from the absence of
+@code{src/main/backend} that it has no back-end.
 
 @subsection Developing
 
-Before running the front-end, you should start the back-end as described above.
-
-There are no steps required to edit front-end files.  However, you must serve them.  This can be accomplished with the following command:
+Give each front-end its own @code{portBase} in
+@code{src/main/precompiled/Tasks.java}, and set
+@code{SystemInfo.developmentBackendUrl} in
+@code{src/main/frontend/SystemInfo.js} to the address of the back-end.
+Start the back-end, and then the front-end:
 
 @example
-./serve          (Linux or macOS)
-    or
-serve            (Windows)
+./bld develop         (Linux or macOS)
+     or
+bld develop           (Windows)
 @end example
 
-Presuming the back-end is running, you can access the running system at @code{http://localhost:8000}
-
-As before, you can edit front-end files while the system is running.
+It shows the address to browse to.  As before, you can edit front-end files
+while the system is running.
 
 @subsection Deploying
 
-The front-end must be distributed as a separate @emph{war} file named @emph{frontend.war}.  
-This file can be created with the following command:
+Set @code{SystemInfo.backendUrl} in @code{src/main/frontend/SystemInfo.js} to
+the address of the back-end in production.  Then create the @emph{war} file:
 
 @example
-./make-frontend         (Linux or macOS)
+./bld war         (Linux or macOS)
      or
-make-frontend           (Windows)
+bld war           (Windows)
 @end example
 
-From your server's perspective, the front-end and back-end are two different systems.
+It is in the @code{work} directory.  Its name is set by @code{warName} in
+@code{Tasks.java}.
+
+From your server's perspective, the front-end and back-end are two different
+systems.  If a front-end is not at the same address as the back-end, add its
+address to @code{cors.allowed.origins} in the back-end's
+@code{src/main/WEB-INF/web-secure.xml}.
 
 @subsection Upgrading
 
-Upgrading a front-end-only project is done the same way as upgrading a full system except that after the upgrade, you'll need to run the 
-@code{remove-backend} script again. @xref{updates,,System Updates}
+Upgrading a front-end-only project is done the same way as upgrading a full system.  @xref{updates,,System Updates}

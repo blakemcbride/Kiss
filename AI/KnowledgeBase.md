@@ -274,6 +274,7 @@ use it get the override. Other methods to override in `Tasks`:
 | `coreDependencies(dep)`, `testDependencies(dep)` | what Kiss needs; JUnit |
 | `pomLocalJars(pom, libPath)` | the jars shipped in `libs/` |
 | `usesFrontend()` | true if `src/main/frontend/index.html` refers to `kiss/`; if false (also when there is no `index.html`) the Kiss front end is not unpacked, `develop` runs only the back end, and `start-frontend`/`stop-frontend` do nothing. Other files in `src/main/frontend` are still in the WAR |
+| `usesBackend()` | true if there is a `src/main/backend` directory; if false the application is only a front end (see "Several Front Ends on One Back End") |
 | `warName()` | `Kiss.war` |
 | `afterStage(dir)` | nothing; called when `work/exploded` has been filled |
 
@@ -294,7 +295,7 @@ Java source is in the Kiss repository. The build uses the source if
 - The inline script in `index.html` must be the one of that Kiss version (the CSP pins its hash): `develop` and
   `start-backend` warn, `war` fails.
 - Upgrade: from a Kiss clone, `./upgrade-kiss <app>`. New application: `./new-app <new directory>`,
-  also from a Kiss clone, which it does not change; it contains the example application (`--no-frontend`: only its back end). An application with a copy of the Kiss source: `./convert-to-jar <app>`. `./bld version` shows the version of Kiss.
+  also from a Kiss clone, which it does not change; it contains the example application (`--no-frontend`: only its back end; `--no-backend`: only its front end). An application with a copy of the Kiss source: `./convert-to-jar <app>`. `./bld version` shows the version of Kiss.
 
 **`Kiss.jar`** (`./bld jar`, in the Kiss repository) holds all of the framework: the classes
 (compiled for Java 17), the Lisp support files, `log4j2.xml`, and under `META-INF/kiss` the
@@ -330,6 +331,15 @@ matches `log4j-core`), and files belonging to artifacts that are not dependencie
 are never touched. The download cache is deliberately not pruned, so a reverted
 version is restored without re-downloading.
 
+**Several Front Ends on One Back End.** Each front end is a project of its own, with its own `libs/Kiss.jar`, port and WAR, and is
+upgraded on its own with `upgrade-kiss`. A project without `src/main/backend` is front-end-only: `bld` unpacks the Kiss front end but
+downloads no jars and uses no Tomcat; `develop` runs only the front-end server; `war` packages only the front end (`sameOriginBackend`
+stays false) and warns if `SystemInfo.backendUrl` is not set; back-end tasks do nothing. Create one with `./new-app --no-backend <dir>`.
+Set `developmentBackendUrl` and `backendUrl` in its `SystemInfo.js`. If its production origin differs from the back end's, add it to
+`cors.allowed.origins` in the back end's `src/main/WEB-INF/web-secure.xml`; WARs on the same Tomcat as the back end are same-origin
+(`backendUrl = window.location.origin` when the back end is `ROOT`). A front-end-only WAR has no Java, so `SecurityHeadersFilter` does not
+run for it; the web server must add those headers.
+
 **Development port block.** All four development ports come from a single
 variable at the top of `Tasks.java` — `private static final int portBase = 8000;` —
 which `KissTasks.run()` passes to `setPortBase` (before
@@ -350,6 +360,7 @@ The front end finds the back end with no configuration:
   those pages call the back end at the page's own origin — this makes browsing
   the Tomcat origin directly, and any production port, work for any base. The
   source `SystemInfo.js` ships `false` and is never stamped.
+- `SystemInfo.developmentBackendUrl`, when set, is used in development mode (`app-mode`), before anything else.
 - `SystemInfo.backendUrl`, when set, overrides everything (split deployments,
   or when the `-fp`/`-bp` flags break the +1 convention).
 - Electron (`file://`) defaults to `http://localhost:8001` (the default

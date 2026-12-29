@@ -39,7 +39,7 @@ for %%N in (commons-compress commons-io commons-lang3) do (
     if exist "%~1\libs\%%N-*.jar" del /f /q "%~1\libs\%%N-*.jar"
     copy /y libs\%%N-*.jar "%~1\libs" >nul
 )
-copy /y libs\abcl.jar "%~1\libs" >nul
+if exist "%~1\src\main\backend\" copy /y libs\abcl.jar "%~1\libs" >nul
 copy /y work\Kiss.jar "%~1\libs" >nul
 for %%F in (bld bld.cmd build.xml SimpleWebServer.jar) do copy /y %%F "%~1" >nul
 
