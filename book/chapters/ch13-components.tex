@@ -485,6 +485,9 @@ $$('save').onclick(async () => {
 \end{lstlisting}
 
 \noindent
+A click is ignored while a \texttt{Server.call()} is in progress, so clicking Save twice saves once (Section~\ref{sec:sc-suspend}).
+
+\noindent
 Buttons can be enabled and disabled:
 
 \begin{lstlisting}[style=javascript]

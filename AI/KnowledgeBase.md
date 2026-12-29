@@ -1503,7 +1503,7 @@ The framework provides custom HTML components that should be used:
 - `<smart-chooser>` - Select that auto-switches to a chooser-button + async selection function when its item count is too large for a usable drop-down (also handles zero/one-item cases); low-level and high-level (`setup`/`run`) APIs; the chooser button's appearance (`.btn-smart-chooser`) is not styled by the framework and must be supplied by the application
 
 ### Frontend Utilities
-- **Server.call()** - Make JSON-RPC calls to backend services
+- **Server.call()** - Make JSON-RPC calls to backend services. While a `call`, `binaryCall` or `fileUploadSend` is in progress (`Utils.suspendDepth` > 0), clicks on every `<push-button>` and grid row double-clicks are deliberately ignored (not queued), which prevents double submission; keep this protection. `callQuiet` does not suspend. A browser test must wait for the screen's loading calls to finish before clicking
 - **Utils.popup_open()** - Open popup dialogs
 - **Utils.popup_close()** - Close popup dialogs
 - **Utils.showMessage()** - Show message dialogs

@@ -32,10 +32,20 @@ The three required parameters are:
 \begin{itemize}
   \item Includes the session UUID in every request.
   \item Shows a wait cursor while the request is in progress.
+  \item Suspends push buttons until the response arrives (Section~\ref{sec:sc-suspend}).
   \item Handles authentication failures (error code 2) by redirecting to login.
   \item Retries once on transient network errors.
   \item Displays error messages for server-side exceptions.
 \end{itemize}
+
+\section{Buttons Are Suspended During a Call}
+\label{sec:sc-suspend}
+
+While a \texttt{Server.call()}, \texttt{Server.binaryCall()}, or \texttt{Server.fileUploadSend()} is in progress, every \texttt{<push-button>}\index{push-button!suspended during a server call} on the screen, and double-clicking a grid row, does nothing.  This keeps a user from saving the same form twice, or from starting something new while the previous request is still running.  No code is needed to get this protection.
+
+The click is ignored, not saved for later, and the button does not look disabled.  This includes the calls a screen makes to load its own data: a button is ready when those calls have completed.  \texttt{Server.callQuiet()} (Section~\ref{sec:sc-quiet}) does not suspend anything, which is why it is not for actions such as saving a form.
+
+An automated browser test is fast enough to click during such a call.  Before clicking, it must wait for something that appears only after the call has completed, such as a row in a grid, or until \texttt{Utils.suspendDepth}, the number of calls in progress, is zero.
 
 \section{Request/Response Format}
 \label{sec:sc-format}

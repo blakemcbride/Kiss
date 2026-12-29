@@ -805,6 +805,8 @@ class components {
     /**
      * This HTML tag, "push-button", adds functionality and a consistent and convenient API to the HTML provided button input.
      * <br><br>
+     *     A click is ignored while a <code>Server.call()</code> is in progress.
+     * <br><br>
      *     No new attributes are defined.
      * <br><br>
      * <strong>Content</strong>
