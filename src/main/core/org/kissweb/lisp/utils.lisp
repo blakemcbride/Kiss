@@ -158,7 +158,7 @@
     `(progn
 
        ;; (defclass ,class
-       ;; 	   ,(if (not (or (equal super-class-short-name "ArahantBean")
+       ;; 	   ,(if (not (or (equal super-class-short-name "ExampleBean")
        ;; 			       (equal super-class-short-name "AuditedBean")
        ;; 			       (equal super-class-short-name "Filtered")))
        ;; 		      (list super-symbol))
@@ -425,7 +425,7 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 
-;(map-java-class Statement "com.arahant.sql.Statement")
+;(map-java-class Statement "com.example.sql.Statement")
 ;(map-java-constructor new Database "java.sql.Connection")
 ;(map-java-instance-method release Database "release")
 ;(map-java-instance-method-with-wrapper createStatement Database "createStatement" Statement)
@@ -474,12 +474,12 @@
     (java-value jll)))
 
 
-;(map-java-class ArahantSession "com.arahant.utils.ArahantSession")
-;(map-java-class HibernateSessionUtil "com.arahant.utils.HibernateSessionUtil")
-;(map-java-class HibernateCriteriaUtil "com.arahant.utils.HibernateCriteriaUtil")
+;(map-java-class ExampleSession "com.example.utils.ExampleSession")
+;(map-java-class HibernateSessionUtil "com.example.utils.HibernateSessionUtil")
+;(map-java-class HibernateCriteriaUtil "com.example.utils.HibernateCriteriaUtil")
 (map-java-class jlist "java.util.List")
 (map-java-instance-method-with-wrapper iterator jlist "iterator" iterator)
-;(map-java-class HibernateScrollUtil "com.arahant.utils.HibernateScrollUtil")
+;(map-java-class HibernateScrollUtil "com.example.utils.HibernateScrollUtil")
 
 ;(map-java-instance-method-with-wrapper scroll HibernateCriteriaUtil "scroll" HibernateScrollUtil)
 
@@ -496,11 +496,11 @@
 ;(defmethod2 iterator HibernateScrollUtil ()
 ;  self)
 
-;(map-java-class-method-with-wrapper openHSU ArahantSession "openHSU" HibernateSessionUtil)
-;(map-java-class-method-with-wrapper getHSU ArahantSession "getHSU" HibernateSessionUtil)
-;(map-java-class-method closeHSU ArahantSession "closeHSU")
+;(map-java-class-method-with-wrapper openHSU ExampleSession "openHSU" HibernateSessionUtil)
+;(map-java-class-method-with-wrapper getHSU ExampleSession "getHSU" HibernateSessionUtil)
+;(map-java-class-method closeHSU ExampleSession "closeHSU")
 
-;(map-java-instance-method setCurrentPersonToArahant HibernateSessionUtil "setCurrentPersonToArahant")
+;(map-java-instance-method setCurrentPersonToExample HibernateSessionUtil "setCurrentPersonToExample")
 ;(map-java-instance-method commitTransaction HibernateSessionUtil "commitTransaction")
 ;(map-java-instance-method rollbackTransaction HibernateSessionUtil "rollbackTransaction")
 ;(map-java-instance-method-with-wrapper createCriteria HibernateSessionUtil "createCriteria" HibernateCriteriaUtil "java.lang.String")
@@ -549,7 +549,7 @@
 ;(map-java-instance-method-return-self isNull HibernateCriteriaUtil "isNull" "java.lang.String")
 ;(map-java-instance-method-return-self notNull HibernateCriteriaUtil "notNull" "java.lang.String")
 ;(map-java-instance-method-with-wrapper joinTo HibernateCriteriaUtil "joinTo" HibernateCriteriaUtil "java.lang.String")
-;;(defun-instance-method getJavaList "com.arahant.utils.HibernateCriteriaUtil" "list")
+;;(defun-instance-method getJavaList "com.example.utils.HibernateCriteriaUtil" "list")
 ;(map-java-instance-method-with-wrapper getList HibernateCriteriaUtil "list" jlist)
 ;(map-java-instance-method firstrec HibernateCriteriaUtil "first")
 ;(map-java-instance-method exists HibernateCriteriaUtil "exists")
@@ -590,7 +590,7 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 ;; (defclass2 Query () ()
-;; 	   ((hsu :initform (getHSU ArahantSession))
+;; 	   ((hsu :initform (getHSU ExampleSession))
 ;; 	    (bean-class :initarg :class)
 ;; 	    (crit :initform nil)))
 

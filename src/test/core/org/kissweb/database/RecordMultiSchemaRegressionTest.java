@@ -99,4 +99,31 @@ class RecordMultiSchemaRegressionTest {
         assertDoesNotThrow(rec2::delete, "delete() of a fetched row must not throw a column-index error");
         assertNull(db.fetchOne("select * from widget where widget_id = ?", 1), "delete() must actually have applied");
     }
+
+    /** A table named with its schema is resolved in that schema, whatever the current schema is. */
+    @Test
+    void testSchemaQualifiedTableName() throws Exception {
+        try (Statement st = raw.createStatement()) {
+            // same table name, different key, only in the schema that is not current
+            st.execute("CREATE TABLE " + schemaA + ".gadget (gadget_id INTEGER PRIMARY KEY, name TEXT)");
+            st.execute("CREATE TABLE " + schemaB + ".gadget (code INTEGER, part INTEGER, name TEXT, PRIMARY KEY (code, part))");
+            st.execute("CREATE TABLE " + schemaB + ".only_b (b_id INTEGER PRIMARY KEY, name TEXT)");
+        }
+        assertEquals(List.of("gadget_id"), db.getPrimaryColumns("gadget"));
+        assertEquals(List.of("code", "part"), db.getPrimaryColumns(schemaB + ".gadget"));
+        assertEquals(List.of("gadget_id"), db.getPrimaryColumns(schemaA + ".gadget"));
+        assertEquals("b_id", db.getPrimaryColumnName(schemaB + ".only_b"));
+        assertThrows(java.sql.SQLException.class, () -> db.getPrimaryColumns(schemaA + ".only_b"),
+                "a table that is not in the stated schema must not be found in another");
+
+        Record rec = db.newRecord(schemaB + ".only_b");
+        rec.set("b_id", 7);
+        rec.set("name", "before");
+        rec.addRecord();
+        rec.set("name", "after");
+        rec.update();
+        assertEquals("after", db.fetchOne("select * from " + schemaB + ".only_b where b_id = ?", 7).getString("name"));
+        rec.delete();
+        assertNull(db.fetchOne("select * from " + schemaB + ".only_b where b_id = ?", 7));
+    }
 }

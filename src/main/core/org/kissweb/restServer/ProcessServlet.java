@@ -468,8 +468,10 @@ public class ProcessServlet implements Runnable {
                 }
             } else {
                 ud = UserCache.findUser(injson.getString("_uuid"));
-                if (ud == null  &&  !MainServlet.shouldAllowWithoutAuthentication(_className, _method))
+                if (ud == null  &&  !MainServlet.shouldAllowWithoutAuthentication(_className, _method)) {
                     loginFailure(response, null);
+                    return;     //  the response is complete; the service must not run
+                }
             }
         }
 

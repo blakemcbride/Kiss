@@ -107,3 +107,11 @@ Kiss change log
   of Kiss as it is. An application must be converted before upgrade-kiss will upgrade it. bld
   realclean removes the unpacked files. See "How an Application Contains Kiss" in the build
   system chapter of the book, and "Kiss Framework Updates" in the manual.
+
+- Security: in an application with no database and without RequireAuthentication = true, a web
+  service called without a login was answered with a login failure but was run anyway. It is no
+  longer run. Applications with a database were not affected.
+
+- Connection.getPrimaryColumns() and getPrimaryColumnName() accept a table name that states its
+  schema, such as admin.tenant. They used to fail with "No primary column", and so did updating
+  or deleting a record made with newRecord("admin.tenant").

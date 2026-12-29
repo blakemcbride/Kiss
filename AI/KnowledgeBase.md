@@ -542,6 +542,8 @@ The frontend does not ship jQuery.
 
 By default every web-service method is authenticated **before** it is dispatched: an invalid/expired session returns the standard "not logged in" response (`_ErrorCode = 2`) and the service never runs.
 
+The same holds with no database and without `RequireAuthentication = true`: any user name and password can log in, but a call without a session is refused.
+
 A method registered with `MainServlet.allowWithoutAuthentication("package/Class", "method")` (called from `KissInit.groovy`) instead runs **whether or not** the caller is logged in — the "call the service first, then let it decide" model. Inside such a service (signature `(JSONObject in, JSONObject out, Connection db, ProcessServlet servlet)`), use these `ProcessServlet` helpers:
 
 | Method | Behavior |
@@ -1133,6 +1135,9 @@ connection's current schema are kept; if none match, the rows of whichever schem
 first are kept. A genuinely composite key (several *different* columns within one schema) is
 unaffected by either guard: those rows share a single schema, so all of them survive, in
 `KEY_SEQ` order.
+
+A name that states its schema (`schema.table`, `catalog.schema.table`; `database.table` on MySQL) is
+looked up in that schema only, with no fallback, so `db.newRecord("admin.tenant")` can be updated and deleted.
 
 **Single source of truth -- `Command.getPriColumns(Cursor)` delegates to
 `Connection.getPrimaryColumns(table)`.** `Record.update()`/`Record.delete()` need a table's

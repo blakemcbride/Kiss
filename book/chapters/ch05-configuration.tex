@@ -90,7 +90,7 @@ UserInactiveSeconds = 900
 \begin{description}[style=nextline]
   \item[\texttt{MaxWorkerThreads}] Size of the request-handling thread pool.  Each concurrent request uses one thread.  Default: 30.
   \item[\texttt{UserInactiveSeconds}] Seconds of user inactivity before a session expires and the user is logged out.  Default: 900 (15 minutes).  Set to 0 for the framework default of 3600 seconds (1 hour).
-  \item[\texttt{RequireAuthentication}] Set to \texttt{true} to require authentication even when no SQL database is configured (useful when using an alternative data store).
+  \item[\texttt{RequireAuthentication}] Set to \texttt{true} to require authentication even when no SQL database is configured (useful when using an alternative data store).  Without a database and without this setting, a login with any user name and password succeeds; a service called without a login is still refused, unless it was registered with \texttt{allowWithoutAuthentication}.
   \item[\texttt{SecurityHeaders}] Set to \texttt{false} to disable the browser security-header filter (CSP and friends) for this deployment --- chiefly for an application whose front end predates the bootstrap kernel whose hash the CSP pins.  Default: enabled.  See Chapter~\ref{ch:caching-security}.
   \item[\texttt{CspReportOnly}] Set to \texttt{true} to deliver the Content-Security-Policy in report-only form (violations logged, nothing blocked) for a validation pass.  Default: enforcing.  See Chapter~\ref{ch:caching-security}.
 \end{description}

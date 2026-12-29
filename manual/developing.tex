@@ -438,8 +438,9 @@ That file must have two methods: @code{login} and @code{checkLogin}.
 See that file for more details.
 
 By default, authentication requires a SQL database to be configured.
-If no SQL database is configured, the system bypasses authentication
-entirely.  However, if your application uses a non-SQL data store
+If no SQL database is configured, a login with any user name and
+password succeeds.  A web service called without a login is still refused,
+unless it is one of those allowed without authentication.  However, if your application uses a non-SQL data store
 for user management, you can enforce authentication by
 setting @code{RequireAuthentication = true} in @code{application.ini}.
 When enabled, the system calls @code{Login.groovy} for authentication

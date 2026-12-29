@@ -991,9 +991,20 @@ public class Connection implements AutoCloseable {
      * existing behavior for that database type is preserved.  Rows from more than one
      * schema can therefore still come back; {@link #resolvePrimaryKeyColumns} is the
      * second, always-applied guard against that.
+     * <br><br>
+     * A table name that states its schema ({@code schema.table}, or {@code catalog.schema.table};
+     * for MySQL {@code database.table}) is looked up in that schema only.
      */
     private List<PrimaryKeyRow> queryPrimaryKeyRows(String table) throws SQLException {
         final String[] scope = metadataScope();
+        final String[] parts = table.split("\\.");
+        if (parts.length > 1) {
+            final String name = parts[parts.length - 1];
+            final String qualifier = parts[parts.length - 2];
+            if (ctype == ConnectionType.MySQL)
+                return readPrimaryKeyRows(qualifier, null, name);
+            return readPrimaryKeyRows(parts.length > 2 ? parts[parts.length - 3] : scope[0], qualifier, name);
+        }
         final String catalog = scope[0];
         final String schema = scope[1];
         List<PrimaryKeyRow> rows = readPrimaryKeyRows(catalog, schema, table);
@@ -1096,7 +1107,7 @@ public class Connection implements AutoCloseable {
      * An application that does change a connection's current schema after use would need its
      * own cache invalidation; Kiss does not attempt to detect that case.
      *
-     * @param table the table name
+     * @param table the table name, which may state its schema ({@code schema.table})
      * @return a list of primary key column names
      * @throws SQLException if a database access error occurs
      *
