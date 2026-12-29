@@ -169,6 +169,14 @@ There is nothing to configure.  An application that is not recognized correctly 
 
 To begin such an application, use \texttt{./new-app --no-frontend} (Section~\ref{sec:setup-new-app}).
 
+\section{Using \texttt{bld} in Scripts}
+
+\texttt{bld} exits with status 0 if the task succeeded, and 1 if it failed or does not exist.  A script can therefore stop when a build fails, rather than go on with the WAR of an earlier one:
+
+\begin{lstlisting}[style=shell]
+./bld war || exit 1
+\end{lstlisting}
+
 \section{Deleted Files}
 \label{sec:build-deleted}
 

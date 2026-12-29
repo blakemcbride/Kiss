@@ -331,6 +331,8 @@ matches `log4j-core`), and files belonging to artifacts that are not dependencie
 are never touched. The download cache is deliberately not pruned, so a reverted
 version is restored without re-downloading.
 
+**Exit status.** `bld` exits with 1 when a task fails or does not exist, otherwise 0.
+
 **Deleted files.** `buildSystem()` removes from `work/exploded` what came from sources since deleted (front end, backend,
 `libs`; a deleted `.java` causes a full recompile), and `develop`/`start-backend` do the same for `tomcat/webapps/ROOT`. The
 build deletes only files on its own lists (`work/staged-files`, `tomcat/deployed-files`), never data made at run time; a

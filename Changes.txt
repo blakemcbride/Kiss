@@ -135,3 +135,6 @@ Kiss change log
   library used to stay in the WAR until "bld clean". Files that were already left over in the local
   tomcat/webapps/ROOT are not known to bld; delete them by hand if they matter.
 - convert-to-jar works on an application in a subdirectory of its git or Subversion repository.
+
+- bld exits with status 1 when a task fails or does not exist. It used to exit with 0, so a script
+  could not tell. See "Using bld in Scripts" in the book.

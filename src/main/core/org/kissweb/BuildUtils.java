@@ -109,6 +109,8 @@ public class BuildUtils {
      * Every public method of the object that has no arguments is a task, including those it inherits.
      * Because the tasks are instance methods, a class may override a task it inherits, and the
      * inherited tasks that use it get the overriding version.
+     * <br><br>
+     * If the task fails or does not exist, the program exits with status 1, so a script can tell.
      *
      * @param args the arguments to the program
      * @param tasks the object whose methods are the tasks
@@ -201,6 +203,7 @@ public class BuildUtils {
                             throw new NoSuchMethodException();  // wait, notify, etc. are not tasks
                     } catch (NoSuchMethodException e) {
                         printError("can't find task " + convertToCamelCase(args[i]));
+                        System.exit(1);
                         return;
                     }
 
@@ -212,6 +215,7 @@ public class BuildUtils {
                         else
                             printError(e.getCause().getMessage());
                         printError("error executing task " + convertToCamelCase(args[i]));
+                        System.exit(1);
                         return;
                     }
                     break;
