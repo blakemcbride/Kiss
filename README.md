@@ -44,6 +44,20 @@ additional compiles or deploys.
 This creates an application in a directory of its own, with the example application as
 its starting point and all of Kiss in one file, `libs/Kiss.jar`.
 
+### Upgrading an application
+
+From an up-to-date clone of Kiss:
+
+    ./upgrade-kiss ~/MyApp
+
+An older application, one that contains the Kiss source code (`src/main/core`), keeps working
+as it is, but must be converted once before it can be upgraded:
+
+    ./convert-to-jar ~/MyApp
+
+It changes only your working copy and commits nothing.  It needs `bash`, and the application must be
+in git or Subversion.  See "Kiss Framework Updates" in the manual.
+
 ## Integrations
 
 In addition to enabling the rapid development of web and desktop applications,
