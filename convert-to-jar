@@ -155,6 +155,11 @@ if [ -f "$TMP/out/index.html" ]; then
 	cp "$TMP/out/index.html" src/main/frontend/index.html
 fi
 
+# A pom.xml that is an older one of Kiss is replaced; bld puts the dependencies of the application in it.
+if [ -f pom.xml ] && grep -qx "$(git -C "$KISS" hash-object --path=pom.xml "$APP/pom.xml")" "$KNOWN"; then
+	cp "$KISS/pom.xml" pom.xml
+fi
+
 cd "$KISS" || exit 1
 ./upgrade-kiss "$APP" || exit 1
 if [ $VCS = git ]; then
