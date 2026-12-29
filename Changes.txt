@@ -90,3 +90,18 @@ Kiss change log
 - Java services loaded from src/main/backend may now contain nested and anonymous classes.
   Only one of the classes a source file produced used to be kept. They are also compiled with
   full debug information, so a debugger can show their local variables.
+
+- The standard build tasks and the list of libraries Kiss needs moved from Tasks.java to the new
+  class org.kissweb.KissTasks. An application's Tasks.java extends it and holds only its port
+  base, its own libraries, and the tasks it adds or overrides. Tasks are now instance methods.
+  The builder is compiled into work/builder.
+
+- "bld jar" now puts all of Kiss in Kiss.jar, front end included, compiled for Java 17, and also
+  makes Kiss-sources.jar. The Lisp support files are loaded from the class path, so Lisp services
+  work when Kiss is in a jar.
+
+- An application now has Kiss as one file, libs/Kiss.jar, in place of a copy of its source. bld
+  unpacks the front end and AI/KnowledgeBase.md from it. upgrade-kiss replaces the jar, new-app
+  makes an application of this kind, and the new convert-to-jar converts an existing one. An
+  application must be converted before upgrade-kiss will upgrade it. See "How an Application
+  Contains Kiss" in the build system chapter of the book, and "Kiss Framework Updates" in the manual.

@@ -12,16 +12,125 @@ The short answer: Maven and Gradle work very well for applications that conform 
 
 \texttt{bld} is far simpler and more flexible.  It is a small Java program wrapped by a one-page shell script.  It performs smart, timestamp-based incremental builds; it knows how to start and stop the embedded Tomcat, run tests, generate JavaDoc, and package a WAR; and because it is just Java code, customizing it is the same as editing any other class in the project --- no plugins, no DSL, no third-party lifecycle to learn.  The result is a build system that supports the dynamic nature of Kiss directly instead of working around it.
 
-The build system is organized as three Java source files, layered by how widely each is shared:
+The build system is organized as four main Java source files, layered by how widely each is shared:
 
 \begin{description}
   \item[\texttt{BuildUtils.java}]\index{BuildUtils} (in \texttt{src/main/core/org/kissweb/}) The fully generic build utilities: compiling Java, creating and unpacking JARs, downloading dependencies, copying file trees, and running external commands.  It contains nothing specific to Kiss or Tomcat, so it can also serve as the engine of a generic build system in projects unrelated to Kiss.
   \item[\texttt{KissBuildUtils.java}]\index{KissBuildUtils} (in \texttt{src/main/core/org/kissweb/}) Build procedures shared by every Kiss application: the development port block and the port-override option parsing (Section~\ref{sec:build-ports}), Tomcat installation and control (\texttt{installTomcat}, \texttt{shutdownTomcat}, \texttt{rewriteServerXmlPorts}), and the version stamping applied to production WARs for cache busting.
-  \item[\texttt{Tasks.java}]\index{Tasks.java} (in \texttt{src/main/precompiled/}) The application-specific layer: this application's tasks, dependency lists, third-party versions, and its \texttt{portBase} (Section~\ref{sec:build-ports}).  This is the only build file an application normally edits.
+  \item[\texttt{KissTasks.java}]\index{KissTasks} (in \texttt{src/main/core/org/kissweb/}) The standard tasks --- \texttt{develop}, \texttt{build}, \texttt{war}, \texttt{unit-tests}, \texttt{clean}, and the rest --- and the list of libraries Kiss needs, with their versions.
+  \item[\texttt{Tasks.java}]\index{Tasks.java} (in \texttt{src/main/precompiled/}) The application-specific layer.  It extends \texttt{KissTasks} and holds only what is particular to this application: its \texttt{portBase} (Section~\ref{sec:build-ports}), its own libraries, and any tasks it adds or changes.  This is the only build file an application normally edits.
 \end{description}
 
 \noindent
-When you add build functionality of your own, application-specific work goes in \texttt{Tasks.java}.  Something any Kiss application could use belongs in \texttt{KissBuildUtils.java}; something universally generic belongs in \texttt{BuildUtils.java}.
+When you add build functionality of your own, application-specific work goes in \texttt{Tasks.java}.  A task any Kiss application could use belongs in \texttt{KissTasks.java}, and a procedure such tasks share in \texttt{KissBuildUtils.java}; something universally generic belongs in \texttt{BuildUtils.java}.
+
+\section{Your Application's \texttt{Tasks.java}}
+\label{sec:build-tasks}
+
+Because the standard tasks are inherited, \texttt{Tasks.java} can be very short.  This one is complete:
+
+\begin{lstlisting}[style=java]
+import org.kissweb.KissTasks;
+import static org.kissweb.BuildUtils.*;
+
+public class Tasks extends KissTasks {
+
+    private static final int portBase = 8100;
+
+    public static void main(String[] args) throws Exception {
+        new Tasks().run(args, portBase);
+    }
+
+    // This application uses only these two databases
+    @Override
+    protected void databaseDrivers(ForeignDependencies dep) {
+        postgresql(dep);
+        sqlite(dep);
+    }
+
+    // A library of its own
+    @Override
+    protected void applicationDependencies(ForeignDependencies dep) {
+        dep.add(LIBS, "https://repo1.maven.org/maven2/org/jline/"
+                + "jline/3.26.3/jline-3.26.3.jar");
+    }
+
+    // A new task: ./bld load-test-data
+    public void loadTestData() {
+        runShell("psql -f test-data.sql mydb");
+    }
+
+    // A changed task
+    @Override
+    public void war() {
+        super.war();
+        copy("work/Kiss.war", "work/MyApp.war");
+    }
+}
+\end{lstlisting}
+
+\noindent
+Every public method with no arguments is a task, and its command-line name is the method name with hyphens: \texttt{loadTestData} is run as \texttt{./bld load-test-data}.  Tasks are instance methods rather than static ones so that overriding works all the way through.  The inherited \texttt{build} task calls \texttt{war()}; with the class above it calls \emph{your} \texttt{war()}.
+
+The methods meant to be overridden are these:
+
+\begin{longtable}{P{5.7cm}P{4.8cm}}
+\toprule
+\textbf{Method} & \textbf{Purpose and default} \\
+\midrule
+\endhead
+\texttt{applicationDependencies} & Libraries to download for the application.  None by default. \\
+\texttt{applicationLocalDependencies} & JARs you keep in \texttt{libs/} yourself and compile against.  None by default. \\
+\texttt{databaseDrivers} & The database drivers to download.  All of them by default; to choose, call \texttt{postgresql}, \texttt{sqlite}, \texttt{sqlServer}, or \texttt{oracle}. \\
+\texttt{pomLocalJars} & Describes in \texttt{pom.xml} the JARs that are not downloaded (Section~\ref{sec:build-pom}). \\
+\texttt{usesFrontend} & Whether to unpack the front-end framework.  By default, if \texttt{index.html} refers to the \texttt{kiss} directory. \\
+\texttt{warName} & The file name of the WAR in \texttt{work/}.  \texttt{Kiss.war} by default. \\
+\texttt{afterStage} & Called when \texttt{work/exploded} has been filled and before it is packaged or run, for an application that has files to add.  Does nothing by default. \\
+\bottomrule
+\end{longtable}
+
+\begin{notebox}
+Keep the SQLite driver if the application uses Kiss's OAuth support.  It stores its data in SQLite whatever database the application itself uses.
+\end{notebox}
+
+\section{How an Application Contains Kiss: \texttt{Kiss.jar}}
+\label{sec:build-kissjar}
+
+An application does not contain the source code of Kiss.  It contains one file, \texttt{libs/Kiss.jar}\index{Kiss.jar}, which holds the whole framework --- the Java classes, the front-end framework, the \texttt{web.xml} files, and \texttt{AI/KnowledgeBase.md}.  Commit that file with your application, so that every revision of the application is tied to an exact version of Kiss.  \texttt{./bld version} shows which one it is.
+
+The front end is a special case, because browsers, the development server, and your editor need it as ordinary files.  \texttt{bld} therefore unpacks these from the JAR:
+
+\begin{itemize}
+  \item \texttt{src/main/frontend/kiss/}
+  \item Kiss's own files in \texttt{src/main/frontend/lib/} (files you add there yourself are left alone)
+  \item \texttt{AI/KnowledgeBase.md}
+\end{itemize}
+
+\noindent
+They are build output, and the \texttt{.gitignore} of a new application excludes them from version control.  After a fresh checkout they are missing until you run \texttt{bld}; any task that builds will do, and \texttt{./bld libs} is the shortest.
+
+\begin{warnbox}
+Do not make lasting changes to the unpacked files.  Editing one to try something out is fine, and \texttt{bld} reminds you of it each time it runs.  But the change belongs in Kiss itself: the next version of \texttt{Kiss.jar} would replace the file, so \texttt{bld} refuses that version, naming the file, until you have dealt with it.  To undo a change, delete the file and run \texttt{bld}.
+\end{warnbox}
+
+\subsection{Upgrading Kiss}
+\label{sec:build-upgrade}
+
+From an up-to-date clone of Kiss, not from your application:
+
+\begin{lstlisting}[style=shell]
+./upgrade-kiss path-to-your-application
+\end{lstlisting}
+
+\noindent
+This builds \texttt{Kiss.jar} and copies it, the \texttt{bld} scripts, and the few JARs Kiss ships with into the application.  It also copies \texttt{Kiss-sources.jar}, which you can attach in your IDE to step into Kiss with the debugger.  The next \texttt{bld} in the application replaces the unpacked files and rebuilds the application from scratch against the new version.
+
+One piece of Kiss has to be in a file of yours: the short script in \texttt{index.html} that starts the front end.  Kiss allows browsers to run only the exact script it was built with (Chapter~\ref{ch:caching-security}).  If a new version of Kiss has a different one, \texttt{develop} prints a warning, \texttt{war} refuses to build, and both name the file to copy the script from.
+
+\subsection{Replacing Kiss's Configuration Files}
+\label{sec:build-webinf}
+
+If one of these files exists in \texttt{src/main/WEB-INF/}, it is used in place of Kiss's own: \texttt{web-secure.xml} (the \texttt{web.xml} of the production WAR), \texttt{web-unsafe.xml} (the one for development), and \texttt{log4j2.xml} (the logging configuration).  Start from a copy of the original, which is in \texttt{META-INF/kiss} of \texttt{Kiss.jar}, or at its top level for \texttt{log4j2.xml}.  The usual reason is a deployment whose front end is on another server, which must be listed among the allowed CORS origins.
 
 \section{The \texttt{bld} Script}
 \label{sec:build-bld}
@@ -29,8 +138,8 @@ When you add build functionality of your own, application-specific work goes in 
 The \texttt{bld} script (with a \texttt{bld.cmd} counterpart for Windows) is the single entry point for all build operations.  It is a thin shell wrapper that:
 
 \begin{enumerate}
-  \item Checks whether the build engine source files (\texttt{Tasks.java}, \texttt{BuildUtils.java}, and \texttt{KissBuildUtils.java}) are newer than their compiled classes.
-  \item If a rebuild is needed, compiles them with \texttt{javac}.
+  \item Checks whether \texttt{Tasks.java} or \texttt{libs/Kiss.jar} is newer than the compiled build engine.
+  \item If so, compiles \texttt{Tasks.java} with \texttt{javac} into \texttt{work/builder}.
   \item Invokes the compiled build system, passing along any command-line arguments.
 \end{enumerate}
 
@@ -46,7 +155,7 @@ On Linux, macOS, BSD, and other Unix-like systems, invoke the script as \texttt{
 
 Kiss includes an Ant build file, \texttt{build.xml}, in the project root.  Its sole purpose is to act as a bridge between IDEs and \texttt{bld}: most IDEs ship with first-class Ant integration, so an Ant script gives them a familiar way to invoke Kiss's native build system.
 
-The targets in \texttt{build.xml} do not reimplement the build --- each one simply shells out to \texttt{bld} (or directly invokes the compiled \texttt{Tasks} class) for the corresponding action.  IDE users get the standard Ant tool window with build, clean, test, and run targets, and those targets drive exactly the same code paths that running \texttt{bld} on the command line would.
+The targets in \texttt{build.xml} do not reimplement the build --- each one simply runs \texttt{bld} for the corresponding action.  IDE users get the standard Ant tool window with build, clean, test, and run targets, and those targets drive exactly the same code paths that running \texttt{bld} on the command line would.
 
 If you build only from the terminal you can ignore \texttt{build.xml} entirely; it exists for the convenience of IDE users.
 
@@ -75,8 +184,6 @@ If the backend is not running when \texttt{stop-backend} is invoked (for example
 \begin{lstlisting}[style=shell]
 ./bld -v build        # Compile all source code (verbose)
 ./bld war             # Create deployable WAR file
-# Build Kiss.jar (reusable utility library)
-./bld jar
 ./bld javadoc         # Generate JavaDoc documentation
 \end{lstlisting}
 
@@ -102,11 +209,11 @@ If the backend is not running when \texttt{stop-backend} is invoked (for example
 The embedded Tomcat and the frontend development server bind to four ports.  All four come from a \emph{single variable} at the top of \texttt{Tasks.java}:
 
 \begin{lstlisting}[style=java]
-private static int portBase = 8000;
+private static final int portBase = 8000;
 \end{lstlisting}
 
 \noindent
-\texttt{Tasks.main()} passes it to \texttt{KissBuildUtils.setPortBase()}, which assigns the four ports as one consecutive block:
+\texttt{Tasks.main()} passes it to \texttt{run()}, which assigns the four ports as one consecutive block:
 
 \begin{longtable}{P{3.0cm}P{2.0cm}P{5.0cm}}
 \toprule
@@ -164,13 +271,12 @@ Non-numeric or out-of-range values are reported on \texttt{stderr} and the defau
 The build compiles in this order:
 
 \begin{enumerate}
-  \item \textbf{Core framework files} (\texttt{src/main/core/}) --- the Kiss framework itself.  You do not modify these.
   \item \textbf{Precompiled utilities} (\texttt{src/main/precompiled/}) --- shared Java classes for your application.
   \item \textbf{Test files} (\texttt{src/test/core/}) --- JUnit test classes.
 \end{enumerate}
 
 \noindent
-All compiled classes go to \texttt{work/exploded/WEB-INF/classes/}.
+Compiled precompiled classes go to \texttt{work/exploded/WEB-INF/classes/} and tests to \texttt{work/exploded/WEB-INF/test-classes/}.  Kiss itself is already compiled, in \texttt{Kiss.jar}.
 
 \begin{notebox}
 Backend service files (\texttt{.groovy}, \texttt{.java}, \texttt{.lisp}) in \texttt{src/main/backend/services/} are \emph{not} compiled by the build system.  They are compiled on-the-fly by the framework when first accessed or when changed.
@@ -247,8 +353,8 @@ Kiss includes several convenience scripts in the project root:
 \texttt{is-tomcat-running} & Check if the backend server is running. \\
 \texttt{kill-tomcat} & Force-stop the Tomcat process. \\
 \texttt{view-log} & Tail the server log (\texttt{tomcat/logs/catalina.out}). \\
-\texttt{upgrade-kiss} & Update the framework from a fresh Kiss clone using \texttt{rsync}. \\
-\texttt{new-app} & Remove git history and documentation to start a new application from the Kiss template. \\
+\texttt{upgrade-kiss} & Run in a Kiss clone, put that version of Kiss in an application (Section~\ref{sec:build-upgrade}). \\
+\texttt{new-app} & Turn a fresh Kiss clone into a new application that has Kiss as \texttt{libs/Kiss.jar}. \\
 \texttt{build-dist} & Package the application with Tomcat into a distributable zip. \\
 \texttt{shrink} & Minify JavaScript files using UglifyJS. \\
 \texttt{expand} & Restore original (unminified) JavaScript files. \\
@@ -276,7 +382,7 @@ To add a new dependency, place the JAR in \texttt{libs/} and it will automatical
 \subsection{Foreign Dependencies and Superseded Versions}
 \label{sec:build-deps-prune}
 
-Two kinds of JAR live in \texttt{libs/}.  \emph{Local} dependencies are simply dropped into the directory and committed with the project, as the tip above describes.  \emph{Foreign} dependencies are declared in \texttt{Tasks.java}, in \texttt{buildForeignDependencies()}, as a repository URL each; \texttt{BuildUtils.downloadAll()}\index{downloadAll} fetches them on demand and they are normally excluded from version control.  Upgrading one is a matter of editing its version in that URL.
+Two kinds of JAR live in \texttt{libs/}.  \emph{Local} dependencies are simply dropped into the directory and committed with the project, as the tip above describes.  \emph{Foreign} dependencies are declared as a repository URL each: those of your application in \texttt{Tasks.java}, in \texttt{applicationDependencies()}, and those of Kiss in \texttt{KissTasks.java}; \texttt{BuildUtils.downloadAll()}\index{downloadAll} fetches them on demand and they are normally excluded from version control.  Upgrading one is a matter of editing its version in that URL.
 
 That upgrade has a subtlety worth understanding.  Downloading is keyed on the file name, and the new version has a new name, so the file holding the \emph{previous} version is not overwritten --- it simply stays where it is.  Both versions then sit in \texttt{libs/} and both land on the classpath, at which point which one the class loader actually uses is arbitrary.  The consequences are unpleasant precisely because they are so far removed from the cause: a library may load but be missing a class its companion library expects, and the resulting \texttt{ClassNotFoundException} arrives during startup, in code nowhere near the dependency you edited.
 
@@ -306,7 +412,7 @@ The \texttt{pom} task removes the second copy.  Everything between the two marke
 
 Only the marked region is generated.  The \texttt{build} element --- the source roots, the enforcer configuration, and the \texttt{antrun} executions that let \texttt{mvn antrun:run@\emph{task}} invoke \texttt{bld} tasks --- is hand-maintained and left untouched, as are the project coordinates above it.
 
-The division of labor follows the usual rule.  The generic machinery lives in \texttt{BuildUtils}: \texttt{mavenCoordinatesFromUrl()} recovers a group, artifact, and version from a repository URL, and the \texttt{MavenDependencies} builder assembles the elements and splices them into the file.  \texttt{Tasks.java} contributes only what is particular to the application: which artifacts are needed solely for tests, and which JARs are supplied locally rather than downloaded and so must be emitted with system scope.
+The division of labor follows the usual rule.  The generic machinery lives in \texttt{BuildUtils}: \texttt{mavenCoordinatesFromUrl()} recovers a group, artifact, and version from a repository URL, and the \texttt{MavenDependencies} builder assembles the elements and splices them into the file.  \texttt{KissTasks} says which artifacts are needed solely for tests, and its \texttt{pomLocalJars()} which JARs are supplied locally rather than downloaded and so must be emitted with system scope.
 
 \begin{notebox}
 A URL that does not follow the Maven layout of \texttt{group/artifact/version/artifact-version.ext} yields no coordinates and is passed over rather than guessed at, so a dependency fetched from a CDN or any other non-repository source simply does not appear in the generated list.

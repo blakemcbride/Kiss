@@ -242,7 +242,7 @@ class ServiceName {
 
 ### Build System Architecture
 
-The `bld` system is three Java files, compiled together by the `bld` / `bld.cmd`
+The `bld` system is these Java files, compiled into `work/builder` by the `bld` / `bld.cmd`
 bootstrap scripts:
 
 - `src/main/core/org/kissweb/BuildUtils.java` — fully generic build utilities
@@ -254,11 +254,55 @@ bootstrap scripts:
   (`setPortBase`), Tomcat install and port stamping
   (`installTomcat(version)`), `shutdownTomcat()`, WAR cache-busting stamping
   (`stampVersion(explodedDir)`), `getTomcatPath()`, and `stopFrontendServer()`.
-- `src/main/precompiled/Tasks.java` — this application's build tasks and
-  dependency lists only (per-application; not shared).
+- `src/main/core/org/kissweb/KissTasks.java` — the standard tasks (`develop`, `build`, `war`,
+  `unit-tests`, `clean`, ...) and the libraries Kiss needs, with their versions.
+- `src/main/precompiled/Tasks.java` — `class Tasks extends KissTasks`; only what is particular
+  to this application (per-application; not shared). `main` is
+  `new Tasks().run(args, portBase)`.
+
+Tasks are public **instance** methods with no arguments, so an application adds a task by adding
+a method, and changes one by overriding it (`super.war()` for the original); inherited tasks that
+use it get the override. Other methods to override in `Tasks`:
+
+| Method | Default |
+|---|---|
+| `applicationDependencies(dep)` | none; the application's own downloaded jars |
+| `applicationLocalDependencies(dep)` | none; jars kept in `libs/` and compiled against |
+| `databaseDrivers(dep)` | all; to choose, call `postgresql(dep)`, `sqlite(dep)`, `sqlServer(dep)`, `oracle(dep)` |
+| `coreDependencies(dep)`, `testDependencies(dep)` | what Kiss needs; JUnit |
+| `pomLocalJars(pom, libPath)` | the jars shipped in `libs/` |
+| `usesFrontend()` | true if `index.html` refers to `kiss/`; if false the front end is not unpacked |
+| `warName()` | `Kiss.war` |
+| `afterStage(dir)` | nothing; called when `work/exploded` has been filled |
+
+`BuildUtils.build(args, Class, libs)` still runs static task methods; `build(args, Object, libs)`
+runs instance ones.
+
+**An application has Kiss as `libs/Kiss.jar`, not as source.** It has no `src/main/core`; the framework's
+Java source is in the Kiss repository and in `Kiss-sources.jar`. The build uses the source if
+`src/main/core/org/kissweb/KissTasks.java` exists (the Kiss repository) and the jar otherwise.
+- `libs/Kiss.jar` is committed. `src/main/frontend/kiss/`, Kiss's files in `src/main/frontend/lib/`, and
+  `AI/KnowledgeBase.md` are **unpacked from it by `bld`** (`KissJar`) and ignored by version control, so after
+  a fresh checkout run any `bld` task once (`./bld libs` is enough). `src/main/.kiss-manifest` records
+  them. **Do not edit them in an application**; change them in Kiss. `bld` names edited ones and
+  refuses a new `Kiss.jar` while there are any.
+- When `Kiss.jar` changes (compared by hash), `bld` replaces the unpacked files and removes
+  `work/exploded` and the classes, jars, `kiss` and `lib` in `tomcat/webapps/ROOT`.
+- `src/main/WEB-INF/web-secure.xml`, `web-unsafe.xml` and `log4j2.xml`, if present, are used instead of Kiss's.
+- The inline script in `index.html` must be the one of that Kiss version (the CSP pins its hash): `develop` and
+  `start-backend` warn, `war` fails.
+- Upgrade: from a Kiss clone, `./upgrade-kiss <app>`. New application: `./new-app` in a fresh clone. An application with a
+  copy of the Kiss source: `./convert-to-jar <app>`. `./bld version` shows the version of Kiss.
+
+**`Kiss.jar`** (`./bld jar`, in the Kiss repository) holds all of the framework: the classes
+(compiled for Java 17), the Lisp support files, `log4j2.xml`, and under `META-INF/kiss` the
+front-end framework (`frontend/kiss`, `frontend/lib`), `web-secure.xml`, `web-unsafe.xml`, `index.html`
+and this file. Its manifest has `Kiss-Version` (build date) and `Kiss-Commit`.
+`Kiss-sources.jar` is for debuggers; keep it off the class path, where `javac` may compile
+sources it finds. `ABCL` loads its Lisp files through the class loader, so they work from a jar.
 
 When generic build functionality accumulates in `Tasks.java`, upstream it into
-`KissBuildUtils.java` (Kiss-wide) or `BuildUtils.java` (universally generic) —
+`KissTasks.java` (a task) or `KissBuildUtils.java` (Kiss-wide) or `BuildUtils.java` (universally generic) —
 never Kiss/Tomcat-specific code into `BuildUtils.java`.
 
 **`pom.xml` is generated.** Maven does not build Kiss; `pom.xml` only describes the
@@ -266,15 +310,15 @@ project to an IDE and to repository scanners. Because nothing exercises it, a
 hand-maintained dependency list there falls behind silently, and stale entries are
 still reported against the project as real. The `pom` task therefore rewrites
 everything between the `BEGIN/END GENERATED DEPENDENCIES` markers from the same
-`ForeignDependencies` the build downloads — **edit dependencies in `Tasks.java`, never
-in `pom.xml`**. It runs as part of `libs` (so any build re-syncs it) and rewrites only
+`ForeignDependencies` the build downloads — **edit dependencies in `Tasks.java`
+(or, for Kiss's own, `KissTasks.java`), never in `pom.xml`**. It runs as part of `libs` (so any build re-syncs it) and rewrites only
 when content actually changes. Everything outside the markers, including the whole
 `<build>` section, stays hand-maintained. The generic half (`MavenDependencies`,
-`mavenCoordinatesFromUrl`) lives in `BuildUtils`; `Tasks.java` supplies only
-application data — test-scoped artifact names and the locally supplied jars.
+`mavenCoordinatesFromUrl`) lives in `BuildUtils`; `KissTasks` supplies the
+test-scoped artifact names and, in `pomLocalJars`, the locally supplied jars.
 
 **Foreign dependency pruning.** `downloadAll` (`BuildUtils`) removes superseded
-versions of the dependencies it manages, so changing a version in `Tasks.java`
+versions of the dependencies it manages, so changing a version
 drops the old jar instead of leaving both on the classpath — where which one wins
 is arbitrary and the resulting failure appears far from its cause. A file is
 removed only when its artifact name is *exactly* a current dependency's, it
@@ -285,8 +329,8 @@ are never touched. The download cache is deliberately not pruned, so a reverted
 version is restored without re-downloading.
 
 **Development port block.** All four development ports come from a single
-variable at the top of `Tasks.java` — `private static int portBase = 8000;` —
-which `Tasks.main()` always passes to `setPortBase` (before
+variable at the top of `Tasks.java` — `private static final int portBase = 8000;` —
+which `KissTasks.run()` passes to `setPortBase` (before
 `consumePortOptions`, so the `-dp/-bp/-sp/-fp` options still override
 individual ports). The block is consecutive: **frontend = portBase, backend =
 portBase+1, shutdown = portBase+2, debug = portBase+3** (default 8000 →
@@ -476,7 +520,8 @@ These are the defaults of the development port block (`portBase = 8000` in
 - PDFBox - PDF generation
 - Database drivers for PostgreSQL, MySQL, SQLite, MS SQL, Oracle
 
-Versions are declared in `src/main/precompiled/Tasks.java` (the single source of truth).
+Versions are declared in `src/main/core/org/kissweb/KissTasks.java` (the single source of truth);
+an application's own libraries in its `Tasks.java`.
 
 ### Frontend Dependencies
 - AG-Grid Community - Data grid component
@@ -535,7 +580,7 @@ Kiss ships two web.xml variants in `src/main/core/WEB-INF/`:
 
 **TLS-terminating reverse proxies would break same-origin detection** — the proxy forwards over plain http, so Tomcat would believe the scheme is http while the browser's `Origin` says https; the mismatch misclassifies every API call as cross-origin and CorsFilter returns 403. For this reason `web-secure.xml` includes Tomcat's `RemoteIpFilter`, mapped BEFORE the CorsFilter, with `protocolHeader = X-Forwarded-Proto`. It restores the original scheme/port and trusts the header only from loopback/private (RFC 1918) source addresses (the `internalProxies` default), so outside clients cannot spoof it. The proxy must send `X-Forwarded-Proto` and pass `Host` through — standard reverse-proxy practice. Deployments not behind a proxy are unaffected.
 
-**Split deployments are the one true cross-origin case.** If the frontend is served from a different origin than the backend (`SystemInfo.backendUrl` set), the frontend origin must be added to `cors.allowed.origins` in `web-secure.xml` by hand — no same-origin bypass can apply there.
+**Split deployments are the one true cross-origin case.** If the frontend is served from a different origin than the backend (`SystemInfo.backendUrl` set), the frontend origin must be added to `cors.allowed.origins` in the application's own copy, `src/main/WEB-INF/web-secure.xml` — no same-origin bypass can apply there.
 
 There is no `application.ini` key for CORS origins. Scheme/port recovery behind a proxy is handled by `RemoteIpFilter` automatically, so the only case needing configuration is the split deployment above.
 
@@ -1970,7 +2015,7 @@ Configurator.setLevel(logger, Level.INFO);
 
 ### Log4j JARs
 The framework includes:
-- `log4j-api` and `log4j-core` (2.x), under `libs/` (versions are in `Tasks.java`)
+- `log4j-api` and `log4j-core` (2.x), under `libs/` (versions are in `KissTasks.java`)
 
 **Note:** Do NOT use the old log4j 1.x API (`org.apache.log4j.*`) or Java util logging (`java.util.logging.*`).
 

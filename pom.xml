@@ -29,7 +29,7 @@
 
     <!-- The dependency list below is written by the build ('bld pom'), from the same
          list the build downloads, so this file cannot drift away from what is actually
-         used.  Edit the dependencies in Tasks.java, not here.  Everything outside the
+         used.  Edit the dependencies in Tasks.java or KissTasks.java, not here.  Everything outside the
          markers, including the whole <build> section, is maintained by hand. -->
 
     <!-- BEGIN GENERATED DEPENDENCIES -->
@@ -37,6 +37,11 @@
       <groupId>com.mchange</groupId>
       <artifactId>c3p0</artifactId>
       <version>0.14.1</version>
+    </dependency>
+    <dependency>
+      <groupId>com.mchange</groupId>
+      <artifactId>mchange-commons-java</artifactId>
+      <version>0.6.1</version>
     </dependency>
     <dependency>
       <groupId>org.apache.groovy</groupId>
@@ -59,26 +64,6 @@
       <version>2.26.1</version>
     </dependency>
     <dependency>
-      <groupId>com.mchange</groupId>
-      <artifactId>mchange-commons-java</artifactId>
-      <version>0.6.1</version>
-    </dependency>
-    <dependency>
-      <groupId>com.microsoft.sqlserver</groupId>
-      <artifactId>mssql-jdbc</artifactId>
-      <version>13.6.0.jre11</version>
-    </dependency>
-    <dependency>
-      <groupId>com.oracle.ojdbc</groupId>
-      <artifactId>ojdbc10</artifactId>
-      <version>19.3.0.0</version>
-    </dependency>
-    <dependency>
-      <groupId>org.postgresql</groupId>
-      <artifactId>postgresql</artifactId>
-      <version>42.7.14</version>
-    </dependency>
-    <dependency>
       <groupId>org.slf4j</groupId>
       <artifactId>slf4j-api</artifactId>
       <version>1.7.30</version>
@@ -87,11 +72,6 @@
       <groupId>org.slf4j</groupId>
       <artifactId>slf4j-simple</artifactId>
       <version>1.7.30</version>
-    </dependency>
-    <dependency>
-      <groupId>org.xerial</groupId>
-      <artifactId>sqlite-jdbc</artifactId>
-      <version>3.55.0.0</version>
     </dependency>
     <dependency>
       <groupId>org.apache.pdfbox</groupId>
@@ -117,6 +97,26 @@
       <groupId>com.adobe.xmp</groupId>
       <artifactId>xmpcore</artifactId>
       <version>6.1.11</version>
+    </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+      <version>42.7.14</version>
+    </dependency>
+    <dependency>
+      <groupId>org.xerial</groupId>
+      <artifactId>sqlite-jdbc</artifactId>
+      <version>3.55.0.0</version>
+    </dependency>
+    <dependency>
+      <groupId>com.microsoft.sqlserver</groupId>
+      <artifactId>mssql-jdbc</artifactId>
+      <version>13.6.0.jre11</version>
+    </dependency>
+    <dependency>
+      <groupId>com.oracle.ojdbc</groupId>
+      <artifactId>ojdbc10</artifactId>
+      <version>19.3.0.0</version>
     </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
@@ -283,8 +283,7 @@
 
       <!-- 
           4) Replicate your old Ant tasks with maven-antrun-plugin.
-             - "builder" runs at generate-sources to compile Tasks.java 
-               and org/kissweb/BuildUtils.java.
+             - "builder" runs at generate-sources to compile the builder.
              - All other tasks ("start-backend", "stop-backend", etc.) 
                are bound to <phase>none</phase>, so you explicitly run them with:
                  mvn antrun:run@start-backend
@@ -306,19 +305,13 @@
             </goals>
             <configuration>
               <target>
-                <!-- Replicate Ant: mkdir -->
-                <mkdir dir="work/exploded/WEB-INF/classes"/>
-                <!-- Replicate Ant: javac -->
-                <javac includeantruntime="false"
-                       srcdir="src/main/core"
-                       destdir="work/exploded/WEB-INF/classes"
-                       includes="org/kissweb/BuildUtils.java"
-                       classpath="libs/commons-compress-1.27.1.jar:libs/commons-io-2.16.1.jar"/>
-                <javac includeantruntime="false"
-                       srcdir="src/main/precompiled"
-                       destdir="work/exploded/WEB-INF/classes"
-                       includes="Tasks.java"
-                       classpath="libs/commons-compress-1.27.1.jar:libs/commons-io-2.16.1.jar"/>
+                <!-- bld compiles the builder before it runs a task -->
+                <exec executable="cmd" osfamily="windows" failonerror="true">
+                  <arg line="/c bld.cmd version"/>
+                </exec>
+                <exec executable="${project.basedir}/bld" osfamily="unix" failonerror="true">
+                  <arg value="version"/>
+                </exec>
               </target>
             </configuration>
           </execution>
@@ -335,7 +328,8 @@
               <target>
                 <java classname="Tasks" fork="true" dir=".">
                   <classpath>
-                    <pathelement location="work/exploded/WEB-INF/classes"/>
+                    <pathelement location="work/builder"/>
+                    <pathelement location="libs/Kiss.jar"/>
                     <pathelement location="libs/commons-compress-1.27.1.jar"/>
                     <pathelement location="libs/commons-io-2.16.1.jar"/>
                     <pathelement location="libs/commons-lang3-3.18.0.jar"/>
@@ -358,7 +352,8 @@
               <target>
                 <java classname="Tasks" fork="true" dir=".">
                   <classpath>
-                    <pathelement location="work/exploded/WEB-INF/classes"/>
+                    <pathelement location="work/builder"/>
+                    <pathelement location="libs/Kiss.jar"/>
                     <pathelement location="libs/commons-compress-1.27.1.jar"/>
                     <pathelement location="libs/commons-io-2.16.1.jar"/>
                     <pathelement location="libs/commons-lang3-3.18.0.jar"/>
@@ -380,7 +375,8 @@
               <target>
                 <java classname="Tasks" fork="true" dir=".">
                   <classpath>
-                    <pathelement location="work/exploded/WEB-INF/classes"/>
+                    <pathelement location="work/builder"/>
+                    <pathelement location="libs/Kiss.jar"/>
                     <pathelement location="libs/commons-compress-1.27.1.jar"/>
                     <pathelement location="libs/commons-io-2.16.1.jar"/>
                     <pathelement location="libs/commons-lang3-3.18.0.jar"/>
@@ -402,7 +398,8 @@
               <target>
                 <java classname="Tasks" fork="true" dir=".">
                   <classpath>
-                    <pathelement location="work/exploded/WEB-INF/classes"/>
+                    <pathelement location="work/builder"/>
+                    <pathelement location="libs/Kiss.jar"/>
                     <pathelement location="libs/commons-compress-1.27.1.jar"/>
                     <pathelement location="libs/commons-io-2.16.1.jar"/>
                     <pathelement location="libs/commons-lang3-3.18.0.jar"/>
@@ -424,7 +421,8 @@
               <target>
                 <java classname="Tasks" fork="true" dir=".">
                   <classpath>
-                    <pathelement location="work/exploded/WEB-INF/classes"/>
+                    <pathelement location="work/builder"/>
+                    <pathelement location="libs/Kiss.jar"/>
                     <pathelement location="libs/commons-compress-1.27.1.jar"/>
                     <pathelement location="libs/commons-io-2.16.1.jar"/>
                     <pathelement location="libs/commons-lang3-3.18.0.jar"/>
@@ -446,7 +444,8 @@
               <target>
                 <java classname="Tasks" fork="true" dir=".">
                   <classpath>
-                    <pathelement location="work/exploded/WEB-INF/classes"/>
+                    <pathelement location="work/builder"/>
+                    <pathelement location="libs/Kiss.jar"/>
                     <pathelement location="libs/commons-compress-1.27.1.jar"/>
                     <pathelement location="libs/commons-io-2.16.1.jar"/>
                     <pathelement location="libs/commons-lang3-3.18.0.jar"/>
@@ -468,7 +467,8 @@
               <target>
                 <java classname="Tasks" fork="true" dir=".">
                   <classpath>
-                    <pathelement location="work/exploded/WEB-INF/classes"/>
+                    <pathelement location="work/builder"/>
+                    <pathelement location="libs/Kiss.jar"/>
                     <pathelement location="libs/commons-compress-1.27.1.jar"/>
                     <pathelement location="libs/commons-io-2.16.1.jar"/>
                     <pathelement location="libs/commons-lang3-3.18.0.jar"/>
@@ -490,7 +490,8 @@
               <target>
                 <java classname="Tasks" fork="true" dir=".">
                   <classpath>
-                    <pathelement location="work/exploded/WEB-INF/classes"/>
+                    <pathelement location="work/builder"/>
+                    <pathelement location="libs/Kiss.jar"/>
                     <pathelement location="libs/commons-compress-1.27.1.jar"/>
                     <pathelement location="libs/commons-io-2.16.1.jar"/>
                     <pathelement location="libs/commons-lang3-3.18.0.jar"/>
@@ -512,7 +513,8 @@
               <target>
                 <java classname="Tasks" fork="true" dir=".">
                   <classpath>
-                    <pathelement location="work/exploded/WEB-INF/classes"/>
+                    <pathelement location="work/builder"/>
+                    <pathelement location="libs/Kiss.jar"/>
                     <pathelement location="libs/commons-compress-1.27.1.jar"/>
                     <pathelement location="libs/commons-io-2.16.1.jar"/>
                     <pathelement location="libs/commons-lang3-3.18.0.jar"/>
@@ -534,7 +536,8 @@
               <target>
                 <java classname="Tasks" fork="true" dir=".">
                   <classpath>
-                    <pathelement location="work/exploded/WEB-INF/classes"/>
+                    <pathelement location="work/builder"/>
+                    <pathelement location="libs/Kiss.jar"/>
                     <pathelement location="libs/commons-compress-1.27.1.jar"/>
                     <pathelement location="libs/commons-io-2.16.1.jar"/>
                     <pathelement location="libs/commons-lang3-3.18.0.jar"/>
@@ -556,7 +559,8 @@
               <target>
                 <java classname="Tasks" fork="true" dir=".">
                   <classpath>
-                    <pathelement location="work/exploded/WEB-INF/classes"/>
+                    <pathelement location="work/builder"/>
+                    <pathelement location="libs/Kiss.jar"/>
                     <pathelement location="libs/commons-compress-1.27.1.jar"/>
                     <pathelement location="libs/commons-io-2.16.1.jar"/>
                     <pathelement location="libs/commons-lang3-3.18.0.jar"/>
@@ -578,7 +582,8 @@
               <target>
                 <java classname="Tasks" fork="true" dir=".">
                   <classpath>
-                    <pathelement location="work/exploded/WEB-INF/classes"/>
+                    <pathelement location="work/builder"/>
+                    <pathelement location="libs/Kiss.jar"/>
                     <pathelement location="libs/commons-compress-1.27.1.jar"/>
                     <pathelement location="libs/commons-io-2.16.1.jar"/>
                     <pathelement location="libs/commons-lang3-3.18.0.jar"/>
@@ -600,7 +605,8 @@
               <target>
                 <java classname="Tasks" fork="true" dir=".">
                   <classpath>
-                    <pathelement location="work/exploded/WEB-INF/classes"/>
+                    <pathelement location="work/builder"/>
+                    <pathelement location="libs/Kiss.jar"/>
                     <pathelement location="libs/commons-compress-1.27.1.jar"/>
                     <pathelement location="libs/commons-io-2.16.1.jar"/>
                     <pathelement location="libs/commons-lang3-3.18.0.jar"/>
@@ -622,7 +628,8 @@
               <target>
                 <java classname="Tasks" fork="true" dir=".">
                   <classpath>
-                    <pathelement location="work/exploded/WEB-INF/classes"/>
+                    <pathelement location="work/builder"/>
+                    <pathelement location="libs/Kiss.jar"/>
                     <pathelement location="libs/commons-compress-1.27.1.jar"/>
                     <pathelement location="libs/commons-io-2.16.1.jar"/>
                     <pathelement location="libs/commons-lang3-3.18.0.jar"/>
@@ -644,7 +651,8 @@
               <target>
                 <java classname="Tasks" fork="true" dir=".">
                   <classpath>
-                    <pathelement location="work/exploded/WEB-INF/classes"/>
+                    <pathelement location="work/builder"/>
+                    <pathelement location="libs/Kiss.jar"/>
                     <pathelement location="libs/commons-compress-1.27.1.jar"/>
                     <pathelement location="libs/commons-io-2.16.1.jar"/>
                     <pathelement location="libs/commons-lang3-3.18.0.jar"/>
@@ -666,7 +674,8 @@
               <target>
                 <java classname="Tasks" fork="true" dir=".">
                   <classpath>
-                    <pathelement location="work/exploded/WEB-INF/classes"/>
+                    <pathelement location="work/builder"/>
+                    <pathelement location="libs/Kiss.jar"/>
                     <pathelement location="libs/commons-compress-1.27.1.jar"/>
                     <pathelement location="libs/commons-io-2.16.1.jar"/>
                     <pathelement location="libs/commons-lang3-3.18.0.jar"/>

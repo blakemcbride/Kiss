@@ -457,16 +457,14 @@ It includes its own build system called @emph{bld}, which is designed
 to handle @emph{Kiss}' microservice architecture where the core is
 compiled ahead of time but application code is compiled at runtime.
 
-@emph{bld} is made up of two Java files:
-@code{src/main/core/org/kissweb/BuildUtils.java} (framework code,
-do not modify) and @code{src/main/precompiled/Tasks.java}
-(application-specific build procedures).  It can download and cache
+The standard tasks and the libraries @emph{Kiss} needs are in
+the class @code{org.kissweb.KissTasks}, which is part of @emph{Kiss}.  @code{src/main/precompiled/Tasks.java} extends that class
+and contains only what is particular to your application.  It can download and cache
 dependencies, and only performs work that is needed.  An @emph{Ant}
 bridge (@code{build.xml}) is included for IDE integration.
 
-When upgrading @emph{Kiss} (@xref{updates,Kiss Framework Updates}),
-@code{Tasks.java} is never overwritten, so you must manually reconcile
-any changes.
+Your application contains @emph{Kiss} as @code{libs/Kiss.jar}
+(@xref{updates,Kiss Framework Updates}).
 
 For a deeper discussion of the build system design and customization,
 see the @emph{Kiss} book.

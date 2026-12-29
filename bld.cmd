@@ -1,33 +1,51 @@
 @echo off
 setlocal
 
-set SRC1=src\main\precompiled\Tasks.java
-set CLASS1=work\exploded\WEB-INF\classes\Tasks.class
-set SRC2=src\main\core\org\kissweb\BuildUtils.java
-set CLASS2=work\exploded\WEB-INF\classes\org\kissweb\BuildUtils.class
-set SRC3=src\main\core\org\kissweb\KissBuildUtils.java
-set CLASS3=work\exploded\WEB-INF\classes\org\kissweb\KissBuildUtils.class
+rem The builder is compiled into work\builder.  Its Kiss part comes from the Kiss
+rem source if this directory has it, and otherwise from libs\Kiss.jar.
 
-rem Compare timestamps
+set BUILDER=work\builder
+set CLASS=%BUILDER%\Tasks.class
+set TASKS=src\main\precompiled\Tasks.java
+set KISS=src\main\core\org\kissweb
+set SOURCES=%TASKS%
+set CP=%BUILDER%
+for %%F in (libs\commons-*.jar) do call :addjar %%F
+
 set BUILD=false
-for %%F in ("%SRC1%") do set SRC1_TIME=%%~tF
-for %%F in ("%CLASS1%") do set CLASS1_TIME=%%~tF
-if "%SRC1_TIME%" GTR "%CLASS1_TIME%" set BUILD=true
+if not exist %CLASS% set BUILD=true
+for %%F in ("%CLASS%") do set CLASS_TIME=%%~tF
+call :check %TASKS%
 
-for %%F in ("%SRC2%") do set SRC2_TIME=%%~tF
-for %%F in ("%CLASS2%") do set CLASS2_TIME=%%~tF
-if "%SRC2_TIME%" GTR "%CLASS2_TIME%" set BUILD=true
-
-for %%F in ("%SRC3%") do set SRC3_TIME=%%~tF
-for %%F in ("%CLASS3%") do set CLASS3_TIME=%%~tF
-if "%SRC3_TIME%" GTR "%CLASS3_TIME%" set BUILD=true
+if exist %KISS%\KissTasks.java (
+    call :addsource %KISS%\BuildUtils.java
+    call :addsource %KISS%\KissBuildUtils.java
+    call :addsource %KISS%\KissTasks.java
+    call :addsource %KISS%\KissJar.java
+) else (
+    call :addjar libs\Kiss.jar
+    call :check libs\Kiss.jar
+)
 
 if "%BUILD%"=="true" (
     echo Building the builder
-    if not exist work\exploded\WEB-INF\classes (
-        mkdir work\exploded\WEB-INF\classes
-    )
-    javac -cp "libs\commons-compress-1.27.1.jar;libs\commons-io-2.16.1.jar;libs\commons-lang3-3.18.0.jar" %SRC1% %SRC2% %SRC3% -d work\exploded\WEB-INF\classes
+    if not exist %BUILDER% mkdir %BUILDER%
+    javac -cp "%CP%" %SOURCES% -d %BUILDER%
+    if errorlevel 1 exit /b 1
 )
 
-java -cp "work\exploded\WEB-INF\classes;libs\commons-compress-1.27.1.jar;libs\commons-io-2.16.1.jar;libs\commons-lang3-3.18.0.jar" -Dsun.security.pkcs11.enable-solaris=false Tasks %*
+java -cp "%CP%" -Dsun.security.pkcs11.enable-solaris=false Tasks %*
+exit /b %ERRORLEVEL%
+
+:addjar
+set CP=%CP%;%1
+exit /b 0
+
+:addsource
+set SOURCES=%SOURCES% %1
+call :check %1
+exit /b 0
+
+:check
+for %%F in ("%1") do if "%%~tF" GTR "%CLASS_TIME%" set BUILD=true
+exit /b 0

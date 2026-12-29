@@ -188,7 +188,7 @@ Categories of values that must live in \texttt{application.ini}:
 \section{\texttt{web.xml}}
 \label{sec:config-webxml}
 
-The servlet configuration lives in \texttt{src/main/core/WEB-INF/}.  Kiss ships two source variants of this file:
+The servlet configuration is part of Kiss, which has two variants of this file:
 
 \begin{description}[style=nextline]
   \item[\texttt{web-unsafe.xml}] Development configuration.  CORS filter allows any origin (\texttt{*}), enabling rapid frontend development from any port or device.
@@ -198,7 +198,7 @@ The servlet configuration lives in \texttt{src/main/core/WEB-INF/}.  Kiss ships 
 \noindent
 Both register the \texttt{StartupListener} for REST server initialization and configure the CORS filter with allowed methods: GET, POST, HEAD, OPTIONS, PUT.
 
-The deployed \texttt{web.xml} is not edited by hand --- the \texttt{bld} script copies the appropriate variant into place: \texttt{web-unsafe.xml} for development builds and \texttt{web-secure.xml} when packaging a WAR for production.  Any \texttt{web.xml} present in the source tree is simply a working copy left over from the most recent build and will be overwritten on the next \texttt{bld} run.
+The deployed \texttt{web.xml} is not edited by hand --- the \texttt{bld} script copies the appropriate variant into place: \texttt{web-unsafe.xml} for development builds and \texttt{web-secure.xml} when packaging a WAR for production.  Any \texttt{web.xml} present in the source tree is simply a working copy left over from the most recent build and will be overwritten on the next \texttt{bld} run.  To use your own version of either, put it in \texttt{src/main/WEB-INF/} (Section~\ref{sec:build-webinf}).
 
 \begin{warnbox}
 Never deploy with the permissive CORS configuration (\texttt{web-unsafe.xml}) in production.  The WAR build automatically substitutes \texttt{web-secure.xml}, but verify this if you have a custom deployment process.
@@ -207,7 +207,7 @@ Never deploy with the permissive CORS configuration (\texttt{web-unsafe.xml}) in
 \section{\texttt{log4j2.xml}}
 \label{sec:config-logging}
 
-Kiss uses Log4j for logging.  The configuration file \texttt{src/main/core/\allowbreak{}log4j2.xml} defines the logging behavior:
+Kiss uses Log4j for logging.  The configuration file \texttt{log4j2.xml}, which is part of Kiss, defines the logging behavior.  To change it, put your own in \texttt{src/main/WEB-INF/} (Section~\ref{sec:build-webinf}).
 
 \begin{lstlisting}[style=html]
 <?xml version="1.0" encoding="UTF-8"?>

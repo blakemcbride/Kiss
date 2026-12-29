@@ -24,7 +24,6 @@ The source directories to configure are:
 \textbf{Directory} & \textbf{Type} & \textbf{Contains} \\
 \midrule
 \endhead
-\texttt{src/main/core} & Source root & Framework Java code \\
 \texttt{src/main/precompiled} & Source root & Shared utilities \\
 \texttt{src/main/backend} & Source root & Groovy/Java services \\
 \texttt{src/test/core} & Test root & JUnit test classes \\
@@ -32,10 +31,10 @@ The source directories to configure are:
 \end{longtable}
 
 \noindent
-Library JARs are in the \texttt{libs/} directory.  Add all \texttt{*.jar} files to the project classpath.
+Library JARs are in the \texttt{libs/} directory.  Add all \texttt{*.jar} files to the project classpath.  Kiss itself is one of them, \texttt{Kiss.jar}; attach \texttt{Kiss-sources.jar}, in the root of the application, as its source to read Kiss and step into it with the debugger.  (If you are working on Kiss itself there is no \texttt{Kiss.jar}.  Add \texttt{src/main/core} as a source root instead.)
 
 \begin{warnbox}
-Do not modify files under \texttt{src/main/core/} or \texttt{src/main/frontend/kiss/}.  These are framework files.  Application code goes in \texttt{src/main/backend/} (services) and \texttt{src/main/frontend/} (screens).
+Do not modify files under \texttt{src/main/frontend/kiss/}.  They are unpacked from \texttt{Kiss.jar} by \texttt{bld}.  Application code goes in \texttt{src/main/backend/} (services) and \texttt{src/main/frontend/} (screens).
 \end{warnbox}
 
 \section{IntelliJ IDEA}
@@ -48,7 +47,6 @@ Do not modify files under \texttt{src/main/core/} or \texttt{src/main/frontend/k
   \item \textbf{Set SDK}: File $\rightarrow$ Project Structure $\rightarrow$ Project $\rightarrow$ SDK $\rightarrow$ Java 17+.
   \item \textbf{Mark source roots}: In Project Structure $\rightarrow$ Modules:
   \begin{itemize}
-    \item Mark \texttt{src/main/core} as Sources.
     \item Mark \texttt{src/main/precompiled} as Sources.
     \item Mark \texttt{src/test/core} as Tests.
   \end{itemize}
@@ -82,7 +80,7 @@ IntelliJ IDEA is the only IDE known to support interactive debugging of Kiss's d
   \item \textbf{Import project}: File $\rightarrow$ Import $\rightarrow$ General $\rightarrow$ Existing Projects into Workspace $\rightarrow$ select the Kiss root directory.
   \item \textbf{Configure build path}: Right-click project $\rightarrow$ Properties $\rightarrow$ Java Build Path:
   \begin{itemize}
-    \item Source tab: Add \texttt{src/main/core}, \texttt{src/main/precompiled}.
+    \item Source tab: Add \texttt{src/main/precompiled}.
     \item Libraries tab: Add External JARs $\rightarrow$ select all JARs in \texttt{libs/}.
   \end{itemize}
   \item \textbf{Install Groovy plugin} (optional): Help $\rightarrow$ Eclipse Marketplace $\rightarrow$ search for ``Groovy Development Tools'' $\rightarrow$ Install.
@@ -94,7 +92,7 @@ IntelliJ IDEA is the only IDE known to support interactive debugging of Kiss's d
 
 \begin{enumerate}
   \item \textbf{Open project}: File $\rightarrow$ Open Project $\rightarrow$ select the Kiss root directory (or create a new Java project with existing sources).
-  \item \textbf{Add source folders}: Project Properties $\rightarrow$ Sources $\rightarrow$ Add Folder for \texttt{src/main/core} and \texttt{src/main/precompiled}.
+  \item \textbf{Add source folders}: Project Properties $\rightarrow$ Sources $\rightarrow$ Add Folder for \texttt{src/main/precompiled}.
   \item \textbf{Add libraries}: Project Properties $\rightarrow$ Libraries $\rightarrow$ Add JAR/Folder $\rightarrow$ select all JARs in \texttt{libs/}.
   \item \textbf{Set platform}: Project Properties $\rightarrow$ Libraries $\rightarrow$ Java Platform $\rightarrow$ Java 17+.
 \end{enumerate}
@@ -113,7 +111,6 @@ IntelliJ IDEA is the only IDE known to support interactive debugging of Kiss's d
   \begin{lstlisting}[style=ini]
 {
     "java.project.sourcePaths": [
-        "src/main/core",
         "src/main/precompiled"
     ],
     "java.project.referencedLibraries": [

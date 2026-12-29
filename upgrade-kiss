@@ -1,75 +1,59 @@
 #!/usr/bin/env bash
 
-# Upgrade a Kiss-based application with the latest version of Kiss.
+# Upgrade a Kiss-based application to the version of Kiss in this directory.
+# The next bld in the application does the rest.
 
 if [ $# -ne 1 ]; then
 	echo
-	echo '* * * This is to be run from the virgin Kiss clone and not your application project directory. * * *'
+	echo 'This is to be run from the Kiss clone and not your application project directory.'
 	echo
-	echo Usage: $0 path-to-kiss-based-application
+	echo "Usage: $0 path-to-kiss-based-application"
 	echo
-	echo You should back up your system before running this.
-	exit
+	echo 'Commit or back up your application before running this.'
+	exit 1
 fi
-shopt -s nullglob
-if [ ! -d "$1" ]; then
-	echo Directory "$1" does not exist.
-	exit
+APP=${1%/}
+if [ ! -f src/main/core/org/kissweb/KissTasks.java ]; then
+	echo "This is not a Kiss clone."
+	exit 1
 fi
-./bld realclean
-pushd "$1"
-./bld realclean
-popd
-rsync -av libs/ "$1"/libs
-rsync -av --delete manual/ "$1"/manual
-rsync -av --delete src/main/core/ "$1"/src/main/core
-rsync -av --delete src/test/core/ "$1"/src/test/core
-rsync -av --delete src/main/frontend/kiss/ "$1"/src/main/frontend/kiss
-rm -rf "$1"/src/main/frontend/WEB-INF "$1"/src/main/frontend/META-INF
-rsync -av src/main/frontend/lib/ "$1"/src/main/frontend/lib
-rsync -av bld "$1"
-rsync -av bld.cmd "$1"
-rsync -av build.xml "$1"
-rsync -av make-frontend "$1"
-rsync -av make-frontend.cmd "$1"
-rsync -av new-app "$1"
-rsync -av new-app.cmd "$1"
-rsync -av remove-backend "$1"
-rsync -av remove-backend.cmd "$1"
-rsync -av remove-frontend "$1"
-rsync -av remove-frontend.cmd "$1"
-rsync -av SimpleWebServer.jar "$1"
-rsync -av serve "$1"
-rsync -av serve.cmd "$1"
-rsync -av view-log "$1"
-rm -f "$1"/upgrade-*
+if [ ! -f "$APP/src/main/precompiled/Tasks.java" ]; then
+	echo "$APP is not a Kiss-based application."
+	exit 1
+fi
+if [ -d "$APP/src/main/core" ]; then
+	echo "$APP has its own copy of the Kiss source.  Run ./convert-to-jar on it first."
+	exit 1
+fi
 
-# Files the framework owns but cannot safely sync because they are
-# typically customized per-application.  List them so the operator
-# can manually diff and merge any framework-side changes.
-MANUAL_MERGE_FILES=(
-    "src/main/precompiled/Tasks.java"
-)
+rm -f work/Kiss.jar work/Kiss-sources.jar
+./bld jar
+if [ ! -f work/Kiss.jar ] || [ ! -f work/Kiss-sources.jar ]; then
+	echo "Kiss.jar could not be built.  Nothing was changed."
+	exit 1
+fi
 
-echo
-echo "============================================================"
-echo "                  MANUAL MERGE MAY BE REQUIRED"
-echo "============================================================"
-echo
-echo "The following file(s) live in your application but are framework-"
-echo "controlled.  Compare each one against the version in this Kiss"
-echo "clone and merge any framework-side changes into your copy:"
-echo
-for f in "${MANUAL_MERGE_FILES[@]}"; do
-    echo "    $f"
+version() {
+	unzip -p "$1" META-INF/MANIFEST.MF 2>/dev/null | tr -d '\r' | sed -n 's/^Kiss-\(Version\|Commit\): //p' | tr '\n' ' '
+}
+OLD=$(version "$APP/libs/Kiss.jar")
+
+# These jars are part of Kiss.  Two versions of one must not be there together.
+mkdir -p "$APP/libs"
+for jar in libs/abcl.jar libs/commons-*.jar; do
+	name=${jar##*/}
+	for old in "$APP"/libs/"${name%-*}"-[0-9]*.jar; do
+		if [ -f "$old" ] && [ "${old##*/}" != "$name" ]; then
+			echo "removing superseded $old"
+			rm -f "${old:?}"
+		fi
+	done
+	cp $jar "$APP/libs/"
 done
-echo
-echo "Quick diff command (run from the Kiss clone):"
-echo
-for f in "${MANUAL_MERGE_FILES[@]}"; do
-    echo "    diff -u \"$1/$f\" $f"
-done
-echo
-echo "============================================================"
-echo
+cp work/Kiss.jar "$APP/libs/"
+cp work/Kiss-sources.jar bld bld.cmd build.xml SimpleWebServer.jar "$APP/"
 
+echo
+echo "Kiss was: ${OLD:-not there}"
+echo "Kiss is:  $(version "$APP/libs/Kiss.jar")"
+echo "See Changes.txt for what is new.  Run bld in the application to finish."

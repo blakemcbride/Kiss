@@ -100,6 +100,26 @@ public class BuildUtils {
      * @throws Exception if there is a problem executing the task.
      */
     public static void build(String [] args, Class<?> tasksClass, String libsDir) throws Exception {
+        build(args, tasksClass, null, libsDir);
+    }
+
+    /**
+     * This is the main entry point for the build system when the tasks are the methods of an object.
+     * <br><br>
+     * Every public method of the object that has no arguments is a task, including those it inherits.
+     * Because the tasks are instance methods, a class may override a task it inherits, and the
+     * inherited tasks that use it get the overriding version.
+     *
+     * @param args the arguments to the program
+     * @param tasks the object whose methods are the tasks
+     * @param libsDir the directory where the jar files are located
+     * @throws Exception if an error occurs
+     */
+    public static void build(String [] args, Object tasks, String libsDir) throws Exception {
+        build(args, tasks.getClass(), tasks, libsDir);
+    }
+
+    private static void build(String [] args, Class<?> tasksClass, Object tasks, String libsDir) throws Exception {
         String osName = System.getProperty("os.name");
         isLinux = osName.startsWith("Linux");
         isMacOS = osName.startsWith("Mac OS X");
@@ -127,7 +147,7 @@ public class BuildUtils {
                      */
                     try {
                         Method listTasksMethod = tasksClass.getMethod("listTasks");
-                        listTasksMethod.invoke(null);
+                        listTasksMethod.invoke(tasks);
                     } catch (Exception e) {
                         // ignore
                     }
@@ -138,6 +158,12 @@ public class BuildUtils {
                 case "version":
                 case "--version":
                     println("bld version " + Version);
+                    //  Optional, like listTasks.
+                    try {
+                        tasksClass.getMethod("listVersion").invoke(tasks);
+                    } catch (Exception e) {
+                        // ignore
+                    }
                     break;
                 case "help":
                 case "-h":
@@ -156,7 +182,7 @@ public class BuildUtils {
                     //  consumes before task dispatch.
                     try {
                         Method listOptionsMethod = tasksClass.getMethod("listOptions");
-                        listOptionsMethod.invoke(null);
+                        listOptionsMethod.invoke(tasks);
                     } catch (Exception e) {
                         // ignore
                     }
@@ -171,13 +197,15 @@ public class BuildUtils {
                     Method meth;
                     try {
                         meth = tasksClass.getMethod(convertToCamelCase(args[i]));
+                        if (meth.getDeclaringClass() == Object.class)
+                            throw new NoSuchMethodException();  // wait, notify, etc. are not tasks
                     } catch (NoSuchMethodException e) {
                         printError("can't find task " + convertToCamelCase(args[i]));
                         return;
                     }
 
                     try {
-                        meth.invoke(null);
+                        meth.invoke(tasks);
                     } catch (IllegalAccessException | InvocationTargetException e) {
                         if (e.getCause() == null)
                             printError(e.getMessage());
@@ -1185,6 +1213,21 @@ public class BuildUtils {
      * @param additionalSourceRoot additional source root for classpath
      */
     public static void buildJava(String srcPath, String destDir, LocalDependencies localLibs, ForeignDependencies foreignLibs, String additionalSourceRoot) {
+        buildJava(srcPath, destDir, localLibs, foreignLibs, additionalSourceRoot, 0);
+    }
+
+    /**
+     * Builds Java source files that must run on a given version of Java.
+     * Only compiles files that are newer than their corresponding class files.
+     *
+     * @param srcPath the source directory containing Java files
+     * @param destDir the destination directory for compiled class files
+     * @param localLibs local dependencies for classpath
+     * @param foreignLibs foreign dependencies for classpath
+     * @param additionalSourceRoot additional source root for classpath
+     * @param javaRelease the oldest version of Java the classes must run on, or 0 for the version of the compiler
+     */
+    public static void buildJava(String srcPath, String destDir, LocalDependencies localLibs, ForeignDependencies foreignLibs, String additionalSourceRoot, int javaRelease) {
         File sf = new File(srcPath);
         if (!sf.exists())
             throw new RuntimeException("buildJava: directory \"" + srcPath + "\" does not exist");
@@ -1195,7 +1238,7 @@ public class BuildUtils {
         ArrayList<File> ood = outOfDateSourceFiles(allFiles, srcPath, destDir, ".java", ".class");
         if (ood != null  &&  !ood.isEmpty()) {
             String argsFile = writeArgsToFile(ood);
-            javac(localLibs, foreignLibs, srcPath, destDir, argsFile, additionalSourceRoot);
+            javac(localLibs, foreignLibs, srcPath, destDir, argsFile, additionalSourceRoot, javaRelease);
             rm(argsFile);
         }
     }
@@ -1566,15 +1609,31 @@ public class BuildUtils {
      * @param additionalSourceRoot additional source root for classpath
      */
     public static void javac(LocalDependencies ldep, ForeignDependencies fdep, String sourcePath, String destPath, String filelist, String additionalSourceRoot) {
+        javac(ldep, fdep, sourcePath, destPath, filelist, additionalSourceRoot, 0);
+    }
+
+    /**
+     * Compiles Java source files that must run on a given version of Java.
+     *
+     * @param ldep local dependencies for classpath
+     * @param fdep foreign dependencies for classpath
+     * @param sourcePath the source directory path
+     * @param destPath the destination directory for compiled classes
+     * @param filelist the file containing list of source files to compile
+     * @param additionalSourceRoot additional source root for classpath
+     * @param javaRelease the oldest version of Java the classes must run on, or 0 for the version of the compiler
+     */
+    public static void javac(LocalDependencies ldep, ForeignDependencies fdep, String sourcePath, String destPath, String filelist, String additionalSourceRoot, int javaRelease) {
         if (!new File(sourcePath).exists())
             throw new RuntimeException("javac: \"" + sourcePath + "\" does not exist");
         mkdir(destPath);
+        final String options = "javac -proc:full -g " + (javaRelease > 0 ? "--release " + javaRelease + " " : "");
         String cmd, argsFile = null;
         if (ldep != null  &&  !ldep.deps.isEmpty()  ||  fdep != null  &&  !fdep.isEmpty()) {
             argsFile = writeDependencyArgsToFile(true, additionalSourceRoot,ldep, fdep);
-            cmd = "javac -proc:full -g @" + argsFile + " -sourcepath " + sourcePath + " -d " + destPath + " @" + filelist;
+            cmd = options + "@" + argsFile + " -sourcepath " + sourcePath + " -d " + destPath + " @" + filelist;
         } else
-            cmd = "javac -proc:full -g -sourcepath " + sourcePath + " -d " + destPath + " @" + filelist;
+            cmd = options + "-sourcepath " + sourcePath + " -d " + destPath + " @" + filelist;
         runWait(verbose, cmd);
         rm(argsFile);
     }

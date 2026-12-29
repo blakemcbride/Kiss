@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+
+# Convert a Kiss-based application that has a copy of the Kiss source into one
+# that has Kiss as libs/Kiss.jar.  Works with git and Subversion.  It changes
+# only the working copy; nothing is committed.
+
+FORCE=
+if [ "$1" = "-f" ]; then
+	FORCE=1
+	shift
+fi
+if [ $# -ne 1 ]; then
+	echo
+	echo "Usage: $0 [-f] path-to-kiss-based-application"
+	echo
+	echo 'Run it from the Kiss clone.  -f discards changes the application made to Kiss.'
+	exit 1
+fi
+KISS=$PWD
+APP=${1%/}
+if [ ! -f src/main/core/org/kissweb/KissTasks.java ] || [ ! -d .git ]; then
+	echo "This is not a Kiss clone."
+	exit 1
+fi
+if [ ! -d "$APP/src/main/core/org/kissweb" ] || [ "$APP" -ef . ]; then
+	echo "$APP does not have a copy of the Kiss source."
+	exit 1
+fi
+
+cd "$APP" || exit 1
+if [ -d .git ]; then
+	VCS=git
+	CHANGED=$(git status --porcelain --untracked-files=no)
+elif [ -d .svn ]; then
+	VCS=svn
+	CHANGED=$(svn status -q)
+else
+	echo "$APP is not the top of a git or Subversion working copy."
+	exit 1
+fi
+if [ -n "$CHANGED" ]; then
+	echo "Commit these changes first:"
+	echo "$CHANGED"
+	exit 1
+fi
+
+# What belongs to Kiss
+PATHS=(src/main/core src/main/frontend/kiss src/test/core/org/kissweb AI/KnowledgeBase.md)
+for f in "$KISS"/src/main/frontend/lib/*; do
+	PATHS+=("src/main/frontend/lib/${f##*/}")
+done
+HAVE=()
+for p in "${PATHS[@]}"; do
+	[ -e "$p" ] && HAVE+=("$p")
+done
+
+# A file that is not some version of a file of Kiss was changed or added by the application.
+KNOWN=$(mktemp)
+FILES=$(mktemp)
+trap 'rm -f "$KNOWN" "$FILES"' EXIT
+git -C "$KISS" rev-list --objects --all | cut -d' ' -f1 | sort -u > "$KNOWN"
+find "${HAVE[@]}" -type f > "$FILES"
+OWN=$(paste -d' ' <(git hash-object --no-filters --stdin-paths < "$FILES") "$FILES" | sort | join -v1 - "$KNOWN" | cut -d' ' -f2-)
+if [ -n "$OWN" ]; then
+	echo "These files were changed or added by the application, and would be lost:"
+	echo "$OWN" | sed 's/^/    /'
+	if [ -z "$FORCE" ]; then
+		echo "Put what is worth keeping in Kiss or elsewhere in the application, then use -f."
+		exit 1
+	fi
+fi
+
+PORT=$(sed -n 's/.*int portBase *= *\([0-9]*\).*/\1/p' src/main/precompiled/Tasks.java | head -1)
+if [ $VCS = git ]; then
+	git rm -r -q --ignore-unmatch -- "${HAVE[@]}"
+	cat "$KISS/app-files/gitignore" >> .gitignore
+else
+	for p in "${HAVE[@]}"; do
+		if svn info "$p" >/dev/null 2>&1; then
+			svn delete -q --force "$p"
+		fi
+	done
+	ignore() {    # directory, names...
+		local dir=$1
+		shift
+		[ -d "$dir" ] && svn propset -q svn:ignore "$( (svn propget svn:ignore "$dir" 2>/dev/null; printf '%s\n' "$@") | sed '/^$/d' | sort -u)" "$dir"
+	}
+	ignore . Kiss-sources.jar
+	ignore src/main .kiss-manifest
+	ignore src/main/frontend kiss
+	ignore src/main/frontend/lib ag-grid-community.min.noStyle.js ckeditor.js
+	ignore AI KnowledgeBase.md
+fi
+# Whatever of it was not under version control
+for p in "${HAVE[@]}"; do
+	rm -rf "./${p:?}"
+done
+
+# Keep the old Tasks.java to take the application's own tasks and libraries from.
+mv src/main/precompiled/Tasks.java Tasks.java.old
+sed "s/portBase = 8000/portBase = ${PORT:-8000}/" "$KISS/app-files/Tasks.java" > src/main/precompiled/Tasks.java
+
+cd "$KISS" || exit 1
+./upgrade-kiss "$APP" || exit 1
+if [ $VCS = git ]; then
+	git -C "$APP" add libs/Kiss.jar
+else
+	svn add -q "$APP/libs/Kiss.jar"
+fi
+echo
+echo "Now, in $APP:"
+echo "  1. Move your own libraries and tasks from Tasks.java.old to src/main/precompiled/Tasks.java,"
+echo "     and delete Tasks.java.old."
+echo "  2. Run ./bld develop, and deal with any warning about index.html."
+echo "  3. If you use pom.xml and it lacks the BEGIN GENERATED DEPENDENCIES line, start from the one in Kiss."
+echo "  4. Test, then commit."

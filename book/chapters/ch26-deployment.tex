@@ -44,7 +44,7 @@ Kiss.war
 \section{Web Configuration Variants}
 \label{sec:deploy-webxml}
 
-Kiss maintains two source variants of the servlet configuration in \texttt{src/main/core/WEB-INF/}:
+Kiss has two variants of the servlet configuration:
 
 \begin{description}[style=nextline]
   \item[\texttt{web-unsafe.xml}] Development configuration.  Allows CORS\index{CORS} from any origin (\texttt{*}), enabling rapid frontend development from any port or device.  This is the default during development.
@@ -53,7 +53,7 @@ Kiss maintains two source variants of the servlet configuration in \texttt{src/m
 \end{description}
 
 \noindent
-The deployed \texttt{web.xml} is not maintained by hand --- it is a copy that \texttt{bld} writes from one of the two variants above based on whether you are building for development or for production.
+The deployed \texttt{web.xml} is not maintained by hand --- it is a copy that \texttt{bld} writes from one of the two variants above based on whether you are building for development or for production.  To use your own version of either, put it in \texttt{src/main/WEB-INF/} (Section~\ref{sec:build-webinf}).
 
 \begin{warnbox}
 Never deploy with the permissive CORS configuration (\texttt{web-unsafe.xml}) in production.  The wildcard CORS policy allows any website to make requests to your backend.  The WAR build automatically substitutes \texttt{web-secure.xml}; update its allowed origins to match your production domain.

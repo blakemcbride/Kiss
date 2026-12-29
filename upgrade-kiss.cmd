@@ -1,75 +1,47 @@
 @echo off
-REM Upgrade a Kiss-based application with the latest version of Kiss.
+setlocal
+REM Upgrade a Kiss-based application to the version of Kiss in this directory.
+REM The next bld in the application does the rest.
 
 if "%~1"=="" (
     echo.
-    echo * * * This is to be run from the virgin Kiss clone and not your application project directory. * * *
+    echo This is to be run from the Kiss clone and not your application project directory.
     echo.
     echo Usage: %~nx0 path-to-kiss-based-application
     echo.
-    echo You should back up your system before running this.
+    echo Commit or back up your application before running this.
+    exit /b 1
+)
+if not exist src\main\core\org\kissweb\KissTasks.java (
+    echo This is not a Kiss clone.
+    exit /b 1
+)
+if not exist "%~1\src\main\precompiled\Tasks.java" (
+    echo %~1 is not a Kiss-based application.
+    exit /b 1
+)
+if exist "%~1\src\main\core\" (
+    echo %~1 has its own copy of the Kiss source.  It must be converted first; see the manual.
     exit /b 1
 )
 
-if not exist "%~1\" (
-    echo Directory %~1 does not exist.
+if exist work\Kiss.jar del /f /q work\Kiss.jar
+if exist work\Kiss-sources.jar del /f /q work\Kiss-sources.jar
+call bld jar
+if not exist work\Kiss-sources.jar (
+    echo Kiss.jar could not be built.  Nothing was changed.
     exit /b 1
 )
 
-call bld realclean
-pushd "%~1"
-call bld realclean
-popd
-
-robocopy libs "%~1\libs" /E
-robocopy manual "%~1\manual" /E /MIR
-robocopy src\main\core "%~1\src\main\core" /E /MIR
-robocopy src\test\core "%~1\src\test\core" /E /MIR
-robocopy src\main\frontend\kiss "%~1\src\main\frontend\kiss" /E /MIR
-
-rmdir /S /Q "%~1\src\main\frontend\WEB-INF"
-rmdir /S /Q "%~1\src\main\frontend\META-INF"
-
-robocopy src\main\frontend\lib "%~1\src\main\frontend\lib" /E
-robocopy . "%~1" bld
-robocopy . "%~1" bld.cmd
-robocopy . "%~1" build.xml
-robocopy . "%~1" make-frontend
-robocopy . "%~1" make-frontend.cmd
-robocopy . "%~1" new-app
-robocopy . "%~1" new-app.cmd
-robocopy . "%~1" remove-backend
-robocopy . "%~1" remove-backend.cmd
-robocopy . "%~1" remove-frontend
-robocopy . "%~1" remove-frontend.cmd
-robocopy . "%~1" SimpleWebServer.jar
-robocopy . "%~1" serve
-robocopy . "%~1" serve.cmd
-robocopy . "%~1" view-log
-
-pushd "%~1"
-del /f /q upgrade-* 2>nul
-popd
-
-REM Files the framework owns but cannot safely sync because they are
-REM typically customized per-application.  List them so the operator
-REM can manually diff and merge any framework-side changes.
+REM These jars are part of Kiss.  Two versions of one must not be there together.
+if not exist "%~1\libs" mkdir "%~1\libs"
+for %%N in (commons-compress commons-io commons-lang3) do (
+    if exist "%~1\libs\%%N-*.jar" del /f /q "%~1\libs\%%N-*.jar"
+    copy /y libs\%%N-*.jar "%~1\libs" >nul
+)
+copy /y libs\abcl.jar "%~1\libs" >nul
+copy /y work\Kiss.jar "%~1\libs" >nul
+for %%F in (work\Kiss-sources.jar bld bld.cmd build.xml SimpleWebServer.jar) do copy /y %%F "%~1" >nul
 
 echo.
-echo ============================================================
-echo                   MANUAL MERGE MAY BE REQUIRED
-echo ============================================================
-echo.
-echo The following file(s) live in your application but are framework-
-echo controlled.  Compare each one against the version in this Kiss
-echo clone and merge any framework-side changes into your copy:
-echo.
-echo     src\main\precompiled\Tasks.java
-echo.
-echo Quick diff command (run from the Kiss clone):
-echo.
-echo     fc "%~1\src\main\precompiled\Tasks.java" src\main\precompiled\Tasks.java
-echo.
-echo ============================================================
-echo.
-
+echo See Changes.txt for what is new.  Run bld in the application to finish.

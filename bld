@@ -1,7 +1,30 @@
 #!/usr/bin/env bash
-if [ src/main/precompiled/Tasks.java -nt work/exploded/WEB-INF/classes/Tasks.class ] || [ src/main/core/org/kissweb/BuildUtils.java -nt work/exploded/WEB-INF/classes/org/kissweb/BuildUtils.class ] || [ src/main/core/org/kissweb/KissBuildUtils.java -nt work/exploded/WEB-INF/classes/org/kissweb/KissBuildUtils.class ]; then
-  echo building the builder
-  mkdir -p work/exploded/WEB-INF/classes
-	javac -cp "libs/commons-compress-1.27.1.jar:libs/commons-io-2.16.1.jar:libs/commons-lang3-3.18.0.jar" src/main/precompiled/Tasks.java src/main/core/org/kissweb/BuildUtils.java src/main/core/org/kissweb/KissBuildUtils.java -d work/exploded/WEB-INF/classes
+
+# The builder is compiled into work/builder.  Its Kiss part comes from the Kiss
+# source if this directory has it, and otherwise from libs/Kiss.jar.
+
+BUILDER=work/builder
+SOURCES=src/main/precompiled/Tasks.java
+CP=$BUILDER
+for f in libs/commons-*.jar; do
+  CP="$CP:$f"
+done
+if [ -f src/main/core/org/kissweb/KissTasks.java ]; then
+  for f in BuildUtils KissBuildUtils KissTasks KissJar; do
+    SOURCES="$SOURCES src/main/core/org/kissweb/$f.java"
+  done
+  NEWER=$SOURCES
+else
+  CP="$CP:libs/Kiss.jar"
+  NEWER="$SOURCES libs/Kiss.jar"
 fi
-java -cp "work/exploded/WEB-INF/classes:libs/commons-compress-1.27.1.jar:libs/commons-io-2.16.1.jar:libs/commons-lang3-3.18.0.jar" -Dsun.security.pkcs11.enable-solaris=false Tasks "$@"
+
+for f in $NEWER; do
+  if [ "$f" -nt $BUILDER/Tasks.class ]; then
+    echo building the builder
+    mkdir -p $BUILDER
+    javac -cp "$CP" $SOURCES -d $BUILDER || exit 1
+    break
+  fi
+done
+exec java -cp "$CP" -Dsun.security.pkcs11.enable-solaris=false Tasks "$@"

@@ -35,6 +35,8 @@ cd Kiss
 \noindent
 Alternatively, download a release archive from the project's GitHub page, extract it, and \texttt{cd} into the resulting directory.
 
+This is Kiss itself, with a small example application, and you can run it as it is.  When you begin your own application, make a separate clone for it and run \texttt{./new-app} there.  That turns the clone into an application of yours, in which Kiss is the single file \texttt{libs/Kiss.jar} (Section~\ref{sec:build-kissjar}).
+
 \section{Directory Structure}
 \label{sec:setup-directory}
 
@@ -44,13 +46,13 @@ The top-level directory contains everything needed to build and run the applicat
 Kiss/
   src/
     main/
-      core/          # Core framework (do not modify)
+      core/          # Core framework (only in Kiss itself)
       backend/       # Your application services
       frontend/      # Your application screens
         kiss/        # Framework components (do not modify)
       precompiled/   # Shared Java utilities
     test/            # Unit tests
-  libs/              # Third-party JAR dependencies
+  libs/              # JAR files, including Kiss.jar in an application
   manual/            # Documentation source
   tomcat/            # Embedded Tomcat server
     logs/            # Server log files
@@ -60,7 +62,7 @@ Kiss/
 \begin{warnbox}
 Two directories must not be modified:
 \begin{itemize}
-  \item \texttt{src/main/core/} --- the Kiss framework's Java classes.
+  \item \texttt{src/main/core/} --- the Kiss framework's Java classes.  An application does not have this directory; the classes are in \texttt{Kiss.jar}.
   \item \texttt{src/main/frontend/kiss/} --- the Kiss frontend component library.
 \end{itemize}
 Your application code goes in \texttt{src/main/backend/} (services) and \texttt{src/main/frontend/} (screens, excluding the \texttt{kiss/} subdirectory).

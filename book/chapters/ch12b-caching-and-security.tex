@@ -246,14 +246,12 @@ The problem is that the routine which stages the front-end (\texttt{copyTree}) i
 To prevent this ``poisoning,'' \texttt{war()} explicitly restores the two staged files from source, using \texttt{copyForce} (which overwrites regardless of mtime), immediately after the WAR is jarred:
 
 \begin{lstlisting}[style=java]
-public static void war() {
+public void war() {
     buildSystem();
     stampVersion(explodedDir);
-    copyForce("src/main/core/WEB-INF/web-secure.xml",
-        explodedDir + "/WEB-INF/web.xml");
-    createJar(explodedDir, BUILDDIR + "/Kiss.war");
-    copyForce("src/main/core/WEB-INF/web-unsafe.xml",
-        explodedDir + "/WEB-INF/web.xml");
+    stageWebXml("web-secure.xml");
+    createJar(explodedDir, BUILDDIR + "/" + warName());
+    stageWebXml("web-unsafe.xml");
     // Un-stamp the staged frontend files so a later 'develop'
     // isn't poisoned with production busting. copyTree is
     // mtime-incremental and would NOT overwrite the newer

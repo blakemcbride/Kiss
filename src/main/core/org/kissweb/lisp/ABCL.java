@@ -4,7 +4,12 @@ package org.kissweb.lisp;
 import org.armedbear.lisp.*;
 import org.kissweb.restServer.MainServlet;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Array;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.ListIterator;
@@ -30,7 +35,6 @@ public class ABCL {
     private static Function makeWebServiceArgs;
     private static Function makeRestServiceArgs;
     private static int lispRelease = 0;
-    private static String UtilsSource;
     private static String appPath = null;
 
     /**
@@ -39,11 +43,6 @@ public class ABCL {
     public static void init() {
 		interpreter = Interpreter.createInstance();
 		invertCase();
-
-		if (MainServlet.isUnderIDE())
-            UtilsSource = "../core/org/kissweb/lisp/";
-		else
-            UtilsSource = "../classes/org/kissweb/lisp/";
 
         installDebuggerHook();
 		eval("(let ((error-orig #'error))"
@@ -55,12 +54,41 @@ public class ABCL {
 				+ "        (apply error-orig a)))))");
 
 
-		load(UtilsSource + "clos-utils");
-		load(UtilsSource + "package-lru");
-		load(UtilsSource + "utils");
-		load(UtilsSource + "mappings");
+        loadUtilities();
         //makeWebServiceArgs = findLispFunction("MAPPINGS", "make-web-service-args"); // these lines are repeated in multiple places
         makeRestServiceArgs = ABCL.findLispFunction("MAPPINGS", "make-rest-service-args");
+    }
+
+    private static void loadUtilities() {
+        loadUtility("clos-utils");
+        loadUtility("package-lru");
+        loadUtility("utils");
+        loadUtility("mappings");
+    }
+
+    /**
+     * Load one of the Lisp files that are part of Kiss.  They are found next to this class, which may be
+     * in a jar, so the file is copied to a temporary one that Lisp can load.  An IDE may not copy Lisp
+     * files to where it puts the classes; then the file is loaded from the source tree.
+     */
+    private static void loadUtility(String name) {
+        try (InputStream in = ABCL.class.getResourceAsStream(name + ".lisp")) {
+            if (in == null) {
+                if (!MainServlet.isUnderIDE())
+                    throw new RuntimeException("Kiss Lisp file " + name + ".lisp not found");
+                load("../core/org/kissweb/lisp/" + name + ".lisp");
+                return;
+            }
+            final Path file = Files.createTempFile("kiss-" + name + "-", ".lisp");
+            try {
+                Files.copy(in, file, StandardCopyOption.REPLACE_EXISTING);
+                eval("(load \"" + file.toString().replace('\\', '/') + "\")");
+            } finally {
+                Files.deleteIfExists(file);
+            }
+        } catch (IOException e) {
+            throw new RuntimeException("Error loading Kiss Lisp file " + name + ".lisp", e);
+        }
     }
 
 	private static void invertCase() {
@@ -134,10 +162,7 @@ public class ABCL {
 			interpreter.eval("(delete-package \"CLOS-UTILS\")");
 		} catch (Throwable t) {
 		}
-        load(UtilsSource + "clos-utils");
-        load(UtilsSource + "package-lru");
-        load(UtilsSource + "utils");
-        load(UtilsSource + "mappings");
+        loadUtilities();
 		//makeWebServiceArgs = findLispFunction("MAPPINGS", "make-web-service-args"); // these lines are repeated in multiple places
         makeRestServiceArgs = ABCL.findLispFunction("MAPPINGS", "make-rest-service-args");
 	}

@@ -124,8 +124,8 @@ store common application-specific code that gets compiled into the system.  When
 is changed, the application must be rebuilt.
 
 @item src/main/core
-@emph{Kiss} core back-end framework code resides in this directory tree. Nothing in this directory tree should be 
-modified by you because it will be overwritten when @emph{Kiss} is upgraded.  (@xref{updates})
+The core back-end framework code of @emph{Kiss}.  Only @emph{Kiss} itself has this directory tree; an application
+has @code{libs/Kiss.jar} instead.  (@xref{updates})
 
 @end table
 
