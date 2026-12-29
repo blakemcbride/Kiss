@@ -84,3 +84,9 @@ Kiss change log
 - Image.resizeImage() now averages pixels rather than dropping them, so thin lines and edges
   no longer come out broken or jagged, and it keeps the transparency of PNG and GIF images,
   which used to turn black.
+
+12/29/2026
+
+- Java services loaded from src/main/backend may now contain nested and anonymous classes.
+  Only one of the classes a source file produced used to be kept. They are also compiled with
+  full debug information, so a debugger can show their local variables.

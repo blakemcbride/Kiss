@@ -137,21 +137,11 @@ class JavaService {
         try {
             String code = new String(Files.readAllBytes(Paths.get(fileName)), StandardCharsets.UTF_8);
             String binName  = toBinaryName(new File(fileName), code);
-            JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-            InMemoryClassFileManager fileManager = new InMemoryClassFileManager(compiler.getStandardFileManager(null, null, null));
-            JavaFileObject sourceObject = new JavaSourceFromString(binName, code);
-
-            String classpath = buildClassPath();
-            Iterable<String> options = Arrays.asList("-classpath", classpath);
-            Boolean result = compiler.getTask(null, fileManager, null, options, null, Collections.singletonList(sourceObject)).call();
-
-            if (!result) {
+            jclass = compileAndLoad(binName, code);
+            if (jclass == null) {
                 logger.error("Error compiling " + fileName);
                 return null;
             }
-            byte[] classBytes = fileManager.getClassBytes();
-            InMemoryClassLoader classLoader = new InMemoryClassLoader(binName, classBytes);
-            jclass = classLoader.loadClass(binName);
 
             javaClassCache.put(fileName, ci = new JavaClassInfo(jclass, (new File(fileName)).lastModified()));
         } catch (FileNotFoundException | NoSuchFileException e) {
@@ -162,6 +152,28 @@ class JavaService {
             throw e;
         }
         return ci;
+    }
+
+    /**
+     * Compile Java source code in memory and load the result through a new class loader.
+     * All the classes the source produces (nested, anonymous, etc.) are available to the
+     * loaded class.  Full debug information is included so that a debugger can see local variables.
+     *
+     * @param binName the binary name of the main class
+     * @param code the source code
+     * @return the main class or null if the code doesn't compile
+     * @throws ClassNotFoundException if the source doesn't define the named class
+     */
+    static Class<?> compileAndLoad(String binName, String code) throws ClassNotFoundException {
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        InMemoryClassFileManager fileManager = new InMemoryClassFileManager(compiler.getStandardFileManager(null, null, null));
+        JavaFileObject sourceObject = new JavaSourceFromString(binName, code);
+
+        Iterable<String> options = Arrays.asList("-g", "-classpath", buildClassPath());
+        Boolean result = compiler.getTask(null, fileManager, null, options, null, Collections.singletonList(sourceObject)).call();
+        if (!result)
+            return null;
+        return new InMemoryClassLoader(fileManager.getClassBytes()).loadClass(binName);
     }
 
     private static void cleanJavaCache() {
@@ -197,19 +209,24 @@ class JavaService {
 
     // In-memory class file manager
     private static class InMemoryClassFileManager extends ForwardingJavaFileManager<JavaFileManager> {
-        private InMemoryClassFileObject classFileObject;
+        // One entry per class the source produces, by binary name
+        private final Map<String, InMemoryClassFileObject> classFileObjects = new HashMap<>();
 
         protected InMemoryClassFileManager(JavaFileManager fileManager) {
             super(fileManager);
         }
 
         public JavaFileObject getJavaFileForOutput(Location location, String className, JavaFileObject.Kind kind, FileObject sibling) {
-            classFileObject = new InMemoryClassFileObject(className, kind);
+            InMemoryClassFileObject classFileObject = new InMemoryClassFileObject(className, kind);
+            classFileObjects.put(className, classFileObject);
             return classFileObject;
         }
 
-        public byte[] getClassBytes() {
-            return classFileObject.getBytes();
+        public Map<String, byte[]> getClassBytes() {
+            Map<String, byte[]> classes = new HashMap<>();
+            for (Map.Entry<String, InMemoryClassFileObject> e : classFileObjects.entrySet())
+                classes.put(e.getKey(), e.getValue().getBytes());
+            return classes;
         }
     }
 
@@ -232,17 +249,16 @@ class JavaService {
 
     // In-memory class loader
     private static class InMemoryClassLoader extends ClassLoader {
-        private final String name;
-        private final byte[] bytes;
+        private final Map<String, byte[]> classes;
 
-        public InMemoryClassLoader(String name, byte[] bytes) {
+        public InMemoryClassLoader(Map<String, byte[]> classes) {
             super(InMemoryClassLoader.class.getClassLoader());
-            this.name = name;
-            this.bytes = bytes;
+            this.classes = classes;
         }
 
         protected Class<?> findClass(String className) throws ClassNotFoundException {
-            if (!className.equals(name)) throw new ClassNotFoundException();
+            byte[] bytes = classes.get(className);
+            if (bytes == null) throw new ClassNotFoundException(className);
             return defineClass(className, bytes, 0, bytes.length);
         }
     }
