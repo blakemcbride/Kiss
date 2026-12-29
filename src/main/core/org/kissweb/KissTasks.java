@@ -13,6 +13,8 @@
 package org.kissweb;
 
 import java.io.File;
+import java.util.Map;
+import java.util.TreeMap;
 
 import static org.kissweb.BuildUtils.*;
 import static org.kissweb.KissBuildUtils.*;
@@ -70,6 +72,10 @@ public class KissTasks {
     private static final String POM_FILE = "pom.xml";
     private static final String POM_BEGIN = "<!-- BEGIN GENERATED DEPENDENCIES -->";
     private static final String POM_END = "<!-- END GENERATED DEPENDENCIES -->";
+
+    //  What the build put in the exploded directory and in the local tomcat
+    private static final String STAGED_FILES = BUILDDIR + "/staged-files";
+    private static final String DEPLOYED_FILES = "tomcat/deployed-files";
 
     private static final String MAVEN = "https://repo1.maven.org/maven2/";
 
@@ -498,6 +504,44 @@ public class KissTasks {
     }
 
     /**
+     * Remove what was built from files that have since been deleted.  Otherwise a deleted service, for example,
+     * would stay in the war file, where it could still be called.
+     */
+    private void removeDeletedFromStage() {
+        final Map<String, String> files = new TreeMap<>();
+        listFiles(files, "src/main/frontend", "", null);
+        if (usesBackend()) {
+            listFiles(files, "src/main/backend", "WEB-INF/backend/", null);
+            listFiles(files, LIBS, "WEB-INF/lib/", null);
+            for (String dir : new String[]{"src/main/core", "src/main/precompiled", "src/test/core"})
+                listFiles(files, dir, dir + "/", null);
+        }
+        if (!exists(STAGED_FILES))
+            rmTree(explodedDir);    //  What is there is not known.
+        boolean code = false;
+        for (String name : removeDeleted(explodedDir, STAGED_FILES, files))
+            code = code || name.startsWith("src/");
+        //  The classes a source file produced are not known, so all are made again.
+        if (code) {
+            rmTree(explodedDir + "/WEB-INF/classes");
+            rmTree(explodedDir + "/WEB-INF/test-classes");
+        }
+    }
+
+    /**
+     * Bring the local tomcat up to date with the exploded directory.
+     */
+    private void copyToTomcat() {
+        final String root = "tomcat/webapps/ROOT";
+        final Map<String, String> files = new TreeMap<>();
+        //  The backend directory there can also hold data made at run time.
+        listFiles(files, explodedDir, "", "WEB-INF/backend/");
+        removeDeleted(root, DEPLOYED_FILES, files);
+        copyTree(explodedDir, root);
+        stampSameOriginBackend(root);
+    }
+
+    /**
      * Put a web.xml in the exploded directory: the application's src/main/WEB-INF/name if it has one, otherwise
      * the one of Kiss.
      */
@@ -537,6 +581,7 @@ public class KissTasks {
         libs();
         if (!KissJar.isSource())
             KissJar.removeStale();
+        removeDeletedFromStage();
         if (exists("src/main/frontend"))
             copyTree("src/main/frontend", explodedDir);
         writeToFile(explodedDir + "/META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n");
@@ -650,8 +695,7 @@ public class KissTasks {
         buildSystem();
         setupTomcat();
         removeDeployedWar();
-        copyTree(BUILDDIR + "/exploded", "tomcat/webapps/ROOT");
-        stampSameOriginBackend("tomcat/webapps/ROOT");
+        copyToTomcat();
         if (isWindows)
             runWait(true, "tomcat\\bin\\debug.cmd");
         else
@@ -703,8 +747,7 @@ public class KissTasks {
         buildSystem();
         setupTomcat();
         removeDeployedWar();
-        copyTree(BUILDDIR + "/exploded", "tomcat/webapps/ROOT");
-        stampSameOriginBackend("tomcat/webapps/ROOT");
+        copyToTomcat();
         if (isWindows)
             runWait(true, "tomcat\\bin\\debug.cmd");
         else

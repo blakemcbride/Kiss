@@ -128,3 +128,10 @@ Kiss change log
   test in index.js from Kiss. See "Several Front Ends on One Back End" in the book. The scripts
   remove-frontend, remove-backend, and make-frontend are no longer needed and are gone; delete
   them from existing applications (remove-frontend also deletes the .git directory).
+
+- RequestAuthorizer: an application can register one class that decides, before every service method,
+  whether the caller may use it. See "Authorizing Each Request" in the book.
+- bld removes what was made from files that have since been deleted. A deleted service, screen, class, or
+  library used to stay in the WAR until "bld clean". Files that were already left over in the local
+  tomcat/webapps/ROOT are not known to bld; delete them by hand if they matter.
+- convert-to-jar works on an application in a subdirectory of its git or Subversion repository.

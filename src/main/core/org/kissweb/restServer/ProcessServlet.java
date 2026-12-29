@@ -488,6 +488,20 @@ public class ProcessServlet implements Runnable {
             }
         }
 
+        //  Let a registered application hook decide whether this caller may invoke this method.
+        //  Runs after the connection preparer, so the hook can query the database, and before
+        //  the service is looked for, so a refused method never runs.
+        RequestAuthorizer authorizer = MainServlet.getRequestAuthorizer();
+        if (authorizer != null) {
+            try {
+                authorizer.authorize(DB, ud, _className, _method);
+            } catch (Throwable e) {
+                logger.info("Request refused by the application's authorizer: " + _className + "." + _method + "()");
+                errorReturn(response, e.getMessage() != null ? e.getMessage() : "You are not permitted to do that.", e);
+                return;
+            }
+        }
+
         res = (new GroovyService()).tryGroovy(this, response, _className, _method, injson, outjson);
         if (res == ProcessServlet.ExecutionReturn.Error)
             return;

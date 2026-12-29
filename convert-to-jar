@@ -32,14 +32,15 @@ if [ ! -d "$APP/src/main/core/org/kissweb" ] || [ "$APP" -ef . ]; then
 fi
 
 cd "$APP" || exit 1
-if [ -d .git ]; then
+# It may be a subdirectory of the working copy.
+if git ls-files --error-unmatch src/main/precompiled/Tasks.java >/dev/null 2>&1; then
 	VCS=git
-	CHANGED=$(git status --porcelain --untracked-files=no)
-elif [ -d .svn ]; then
+	CHANGED=$(git status --porcelain --untracked-files=no -- .)
+elif svn info src/main/precompiled/Tasks.java >/dev/null 2>&1; then
 	VCS=svn
 	CHANGED=$(svn status -q)
 else
-	echo "$APP is not the top of a git or Subversion working copy."
+	echo "$APP is not under version control with git or Subversion."
 	exit 1
 fi
 if [ -n "$CHANGED" ]; then
@@ -74,7 +75,7 @@ FILES=$TMP/files
 git -C "$KISS" rev-list --objects --all > "$TMP/objects"
 cut -d' ' -f1 "$TMP/objects" | sort -u > "$KNOWN"
 find "${HAVE[@]}" -type f > "$FILES"
-OWN=$(paste -d' ' <(git hash-object --no-filters --stdin-paths < "$FILES") "$FILES" | sort | join -v1 - "$KNOWN" | cut -d' ' -f2-)
+OWN=$(paste -d' ' <(while read -r f; do echo "$APP/$f"; done < "$FILES" | git hash-object --no-filters --stdin-paths) "$FILES" | sort | join -v1 - "$KNOWN" | cut -d' ' -f2-)
 if [ -n "$OWN" ]; then
 	echo "These files were changed or added by the application, and would be lost:"
 	echo "$OWN" | sed 's/^/    /'
@@ -179,7 +180,7 @@ cd "$KISS" || exit 1
 if [ $VCS = git ]; then
 	git -C "$APP" add libs/Kiss.jar
 else
-	svn add -q "$APP/libs/Kiss.jar"
+	svn add -q --parents "$APP/libs/Kiss.jar"
 fi
 
 cd "$APP" || exit 1

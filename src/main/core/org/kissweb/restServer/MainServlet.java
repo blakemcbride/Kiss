@@ -328,6 +328,30 @@ public class MainServlet extends HttpServlet {
         return requestConnectionPreparer;
     }
 
+    /** Application-registered hook that authorizes each request (see {@link RequestAuthorizer}). */
+    private static RequestAuthorizer requestAuthorizer;
+
+    /**
+     * Register an application hook that decides whether a caller may invoke a given
+     * web service method.  Called after authentication and before the method runs;
+     * throwing refuses the request.  Typically called from <code>KissInit.groovy</code>.
+     * See {@link RequestAuthorizer} for the contract.
+     *
+     * @param authorizer the hook, or null to remove a previously registered hook
+     */
+    public static void setRequestAuthorizer(RequestAuthorizer authorizer) {
+        requestAuthorizer = authorizer;
+    }
+
+    /**
+     * Get the registered request authorizer.
+     *
+     * @return the registered hook, or null when none is registered
+     */
+    public static RequestAuthorizer getRequestAuthorizer() {
+        return requestAuthorizer;
+    }
+
     private static void releaseRequestConnection(Connection db) {
         if (requestConnectionPreparer != null  &&  db != null  &&  db.isOpen()) {
             try {

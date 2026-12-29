@@ -331,6 +331,11 @@ matches `log4j-core`), and files belonging to artifacts that are not dependencie
 are never touched. The download cache is deliberately not pruned, so a reverted
 version is restored without re-downloading.
 
+**Deleted files.** `buildSystem()` removes from `work/exploded` what came from sources since deleted (front end, backend,
+`libs`; a deleted `.java` causes a full recompile), and `develop`/`start-backend` do the same for `tomcat/webapps/ROOT`. The
+build deletes only files on its own lists (`work/staged-files`, `tomcat/deployed-files`), never data made at run time; a
+backend file changed in `ROOT` since it was copied is kept with a note.
+
 **Several Front Ends on One Back End.** Each front end is a project of its own, with its own `libs/Kiss.jar`, port and WAR, and is
 upgraded on its own with `upgrade-kiss`. A project without `src/main/backend` is front-end-only: `bld` unpacks the Kiss front end but
 downloads no jars and uses no Tomcat; `develop` runs only the front-end server; `war` packages only the front end (`sameOriginBackend`
@@ -582,6 +587,16 @@ Typical use: multi-tenant applications selecting a per-tenant schema (e.g.
 PostgreSQL `search_path`) so every web service stays tenant-neutral.
 Connections obtained outside the request path (cron, `openNewConnection`) are
 not passed to `prepare`.
+
+### Per-Request Authorization (RequestAuthorizer)
+
+`org.kissweb.restServer.RequestAuthorizer` is an application-registered hook that decides whether a caller may
+invoke a service method. Register with `MainServlet.setRequestAuthorizer(...)` in `KissInit.groovy`.
+`authorize(db, userData, className, method)` runs after authentication and the `RequestConnectionPreparer`, before
+every `/rest` service method; if it throws, the method never runs and the exception's message goes to the caller.
+With none registered, every authenticated user may call every method. `userData` is null for
+allowed-without-authentication calls with no session; `db` is null with no database. Names are as the client sent
+them, so list what is allowed, not what is forbidden. `Login`/`Logout`/`LoginRequired` and other servlets do not reach it.
 
 **Server-restart detection (boot id).** Sessions live in the in-memory `UserCache`, so a back-end restart invalidates them all — but the *client's* token persists in `AppState`, so without help the browser would resume onto a dead session. To prevent that, `MainServlet.getBootId()` returns a UUID generated once per server start; it's included in every response as `_BootId`. The front-end records it at login (`Server.setBootId` from the `Login` response) and, at startup before routing, `Server.verifyServerInstance()` makes one unauthenticated `LoginRequired` call and compares: if the boot id changed, the back end was restarted, so it clears the persisted session and forces a clean re-login (no resume) with a "server was restarted" notice. A restart while the app is open is caught on the next call by the normal `_ErrorCode = 2` path, which logs the user out — and **logout performs a full page reload** of a fresh `index.html` (`Server.logout`), not an in-app re-login. Since a redeploy invalidates the session (routing an open tab through logout) and the reload re-boots on the cache-busted assets (see [Cache Busting](#cache-busting-force-refresh-every-file-on-upgrade)), a long-open tab can never keep running **stale front-end code** against a freshly deployed back end — it picks up the new release automatically. This needs no restart *detection* on the runtime path: reloading on every logout is harmless because cache-busting re-downloads only when `app-version` actually changed (an unchanged release just re-boots from cache), and the reload carries any session-expiry resume target into the login route.
 

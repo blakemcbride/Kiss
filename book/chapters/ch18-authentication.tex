@@ -212,6 +212,61 @@ If a request arrives with an expired or invalid UUID:
 
 Immediately after authentication --- and before the service method runs --- an application-registered \texttt{RequestConnectionPreparer} (if any) prepares the request's database connection from the authenticated user, e.g.\ selecting a per-tenant schema; see Section~\ref{sec:db-request-preparer}.
 
+\section{Authorizing Each Request (\texttt{RequestAuthorizer})}
+\label{sec:auth-authorizer}
+\index{RequestAuthorizer}
+\index{authorization}
+
+Authentication answers \emph{who is this}.  \emph{May they do this} is a separate question, and by default Kiss does not ask it: any logged-in user can call any service method.  An application can check inside each method, but then a method whose author forgot the check is open to everyone who can log in, and nothing tells you.
+
+A \texttt{RequestAuthorizer} answers the question in one place.  Kiss calls it before every service method, including ones added later:
+
+\begin{lstlisting}[style=java]
+package com.mycompany;
+
+import org.kissweb.database.Connection;
+import org.kissweb.restServer.RequestAuthorizer;
+import org.kissweb.restServer.UserData;
+import java.util.Set;
+
+public class AccessPolicy implements RequestAuthorizer {
+
+    private static final Set<String> EVERYONE = Set.of(
+            "services/Orders.list",
+            "services/Orders.add");
+
+    @Override
+    public void authorize(Connection db, UserData user,
+            String className, String method) throws Exception {
+        if (user == null)
+            return;     // allowed without a login; the service decides
+        if (EVERYONE.contains(className + "." + method))
+            return;
+        if (!db.exists("select * from administrator where user_id = ?",
+                       user.getUserId()))
+            throw new Exception("You are not permitted to do that.");
+    }
+}
+\end{lstlisting}
+
+\noindent
+Put the class under \texttt{src/main/precompiled} and register it in \texttt{KissInit.init()}:
+
+\begin{lstlisting}[style=groovy]
+MainServlet.setRequestAuthorizer(new AccessPolicy())
+\end{lstlisting}
+
+\noindent
+The rules are:
+
+\begin{itemize}
+  \item It runs after authentication and after the \texttt{RequestConnectionPreparer}, so it can query the database.  \texttt{db} is \texttt{null} if the application has no database.
+  \item If it throws, the service method does not run and the user is shown the exception's message.  If it returns, the method runs.
+  \item For a method registered with \texttt{allowWithoutAuthentication()} and called without a session, \texttt{user} is \texttt{null}.  All other calls without a session have been refused already.
+  \item The class and method names are as the client sent them.  List what is allowed and refuse everything else, as above.  A list of what is forbidden can be evaded by writing a name differently, such as \texttt{services//Orders}.
+  \item It covers service methods called through \texttt{/rest}.  Login and logout, and servlets of your own such as an MCP server, do not go through it.
+\end{itemize}
+
 \section{Service-Decides Authentication}
 \label{sec:auth-service-decides}
 \index{authentication!service-decides}

@@ -310,7 +310,7 @@ class KissJar {
         }
     }
 
-    private static String hash(File f) {
+    static String hash(File f) {
         try {
             return sha256(Files.readAllBytes(f.toPath()));
         } catch (IOException e) {

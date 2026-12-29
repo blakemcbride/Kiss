@@ -169,6 +169,13 @@ There is nothing to configure.  An application that is not recognized correctly 
 
 To begin such an application, use \texttt{./new-app --no-frontend} (Section~\ref{sec:setup-new-app}).
 
+\section{Deleted Files}
+\label{sec:build-deleted}
+
+When you delete or rename a service, a screen, a class, or a library, the next build also removes what was made from it, both from \texttt{work/exploded} and from the local Tomcat.  A deleted service is therefore not in the WAR, where it could still be called.  When a Java source file under \texttt{src/main/precompiled} is deleted, all classes are compiled again, so code that still uses it is reported.
+
+The build keeps a list of the files it puts in each place and removes only those.  Files your application makes at run time, such as an SQLite database in the backend directory, are not touched.  A backend file that was changed in the local Tomcat after it was copied there is kept, and \texttt{bld} tells you.
+
 \section{Several Front Ends on One Back End}
 \label{sec:build-frontends}
 

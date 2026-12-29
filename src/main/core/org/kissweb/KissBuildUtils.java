@@ -442,4 +442,73 @@ public class KissBuildUtils {
             //e.printStackTrace();
         }
     }
+
+    /**
+     * Add the files of a directory tree to a list of files the build puts in a directory.
+     *
+     * @param files the list to add to: path in the destination directory, and a hash of the contents or ""
+     * @param source the directory to list.  It need not exist.
+     * @param prefix what to put before each path
+     * @param hashed what the paths of files that may be changed at run time begin with, or null
+     */
+    static void listFiles(java.util.Map<String, String> files, String source, String prefix, String hashed) {
+        final java.nio.file.Path root = java.nio.file.Paths.get(source);
+        if (!java.nio.file.Files.isDirectory(root))
+            return;
+        try (java.util.stream.Stream<java.nio.file.Path> all = java.nio.file.Files.walk(root)) {
+            for (java.nio.file.Path p : (Iterable<java.nio.file.Path>) all.filter(java.nio.file.Files::isRegularFile)::iterator) {
+                final String name = prefix + root.relativize(p).toString().replace('\\', '/');
+                files.put(name, hashed != null && name.startsWith(hashed) ? KissJar.hash(p.toFile()) : "");
+            }
+        } catch (java.io.IOException e) {
+            throw new RuntimeException("error listing " + source, e);
+        }
+    }
+
+    /**
+     * Remove from a directory the files the build put there before and does not any more, because their source
+     * was deleted.  Files the build did not put there, such as data made at run time, are never removed.  Nor is
+     * one that has a hash in the list and has been changed since.
+     *
+     * @param dest the directory
+     * @param listFile where the list of what the build put there is kept.  It is replaced by the new list.
+     * @param files what the build puts there now.  See {@link #listFiles}.
+     * @return the paths of all files on the old list that are not on the new one
+     */
+    static java.util.List<String> removeDeleted(String dest, String listFile, java.util.Map<String, String> files) {
+        final java.util.List<String> gone = new java.util.ArrayList<>();
+        final java.nio.file.Path list = java.nio.file.Paths.get(listFile);
+        try {
+            if (java.nio.file.Files.exists(list))
+                for (String line : java.nio.file.Files.readAllLines(list)) {
+                    final int i = line.indexOf(' ');
+                    final String name = line.substring(i + 1);
+                    if (i < 0 || files.containsKey(name))
+                        continue;
+                    gone.add(name);
+                    final java.io.File f = new java.io.File(dest, name);
+                    if (!f.isFile())
+                        continue;
+                    if (i > 0 && !KissJar.hash(f).equals(line.substring(0, i))) {
+                        println("NOTE: " + f.getPath() + " is no longer in the source, but was changed here and is kept");
+                        continue;
+                    }
+                    if (!f.delete())
+                        throw new RuntimeException("can't remove " + f.getPath());
+                    //  Deleting a directory that is not empty does nothing.
+                    final java.io.File top = new java.io.File(dest);
+                    for (java.io.File d = f.getParentFile(); d != null && !d.equals(top) && d.delete(); )
+                        d = d.getParentFile();
+                }
+            final StringBuilder text = new StringBuilder();
+            for (java.util.Map.Entry<String, String> e : files.entrySet())
+                text.append(e.getValue()).append(' ').append(e.getKey()).append('\n');
+            if (list.getParent() != null)
+                java.nio.file.Files.createDirectories(list.getParent());
+            java.nio.file.Files.writeString(list, text);
+        } catch (java.io.IOException e) {
+            throw new RuntimeException("error updating " + listFile, e);
+        }
+        return gone;
+    }
 }
