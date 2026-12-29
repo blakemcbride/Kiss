@@ -1,5 +1,5 @@
 # The files in the top directory of an application, besides those upgrade-kiss puts there.
-# Used by new-app and convert-to-jar.
+# Used by new-app and convert-to-jar.  Those only for an application with a front end are in files-frontend.
 .gitattributes
 .gitignore
 AGENTS.md
@@ -9,18 +9,8 @@ expand
 is-tomcat-running
 kill-tomcat
 list-both
-make-frontend
-make-frontend.cmd
-package.json
 pom.xml
-remove-backend
-remove-backend.cmd
-remove-frontend
-remove-frontend.cmd
 schema.sql
 schema.sqlite
-serve
-serve.cmd
 shrink
-start-electron.js
 view-log

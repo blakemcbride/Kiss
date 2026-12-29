@@ -4,10 +4,16 @@ REM Create a new application in a directory of its own.  It is the application t
 REM with Kiss, for you to change into yours, and has Kiss as libs\Kiss.jar.
 REM This clone of Kiss is not changed.  Keep it: upgrade-kiss is run from it too.
 
+set FRONTEND=1
+if "%~1"=="--no-frontend" (
+    set FRONTEND=
+    shift /1
+)
 if "%~1"=="" (
     echo.
-    echo Usage: %~nx0 path-to-new-application
+    echo Usage: %~nx0 [--no-frontend] path-to-new-application
     echo.
+    echo --no-frontend makes one with only a back end, such as an MCP or REST server.
     echo The directory is created.  It may exist if it is empty except for .git or .svn.
     exit /b 1
 )
@@ -29,15 +35,22 @@ if exist "%APP%" for /f "delims=" %%F in ('dir /b "%APP%"') do (
 REM The files of a new application.  upgrade-kiss, below, adds those that are part of Kiss.
 robocopy src\main\backend "%APP%\src\main\backend" /E /XF oauth.db* oauth.ini* >nul
 if errorlevel 8 goto :failed
+if not defined FRONTEND goto :nofrontend
 robocopy src\main\frontend "%APP%\src\main\frontend" /E /XD "%CD%\src\main\frontend\kiss" /XF ag-grid-community.min.noStyle.js ckeditor.js >nul
 if errorlevel 8 goto :failed
+for /f "eol=#" %%F in (app-files\files-frontend) do copy /y %%F "%APP%" >nul
+:nofrontend
 robocopy src\main\precompiled "%APP%\src\main\precompiled" /E >nul
 if errorlevel 8 goto :failed
 robocopy AI "%APP%\AI" ApplicationDetails.md >nul
 if errorlevel 8 goto :failed
 for /f "eol=#" %%F in (app-files\files) do copy /y %%F "%APP%" >nul
 copy /y app-files\Tasks.java "%APP%\src\main\precompiled\Tasks.java" >nul
-type app-files\gitignore >> "%APP%\.gitignore"
+if defined FRONTEND (
+    type app-files\gitignore >> "%APP%\.gitignore"
+) else (
+    findstr /v /b /c:"/src/main/frontend/" app-files\gitignore >> "%APP%\.gitignore"
+)
 
 call upgrade-kiss "%APP%"
 if not exist "%APP%\libs\Kiss.jar" goto :failed
@@ -55,7 +68,11 @@ echo Your new application is in %APP%
 echo.
 echo   1. If you develop more than one, give it its own portBase in src\main\precompiled\Tasks.java.
 echo   2. In that directory, run: bld develop
-echo   3. Go to http://localhost:8000 (or your portBase), and log in as kiss with password: password
+if defined FRONTEND (
+    echo   3. Go to http://localhost:8000 ^(or your portBase^), and log in as kiss with password: password
+) else (
+    echo   3. The back end is at http://localhost:8001 ^(or your portBase + 1^).
+)
 exit /b 0
 
 :failed

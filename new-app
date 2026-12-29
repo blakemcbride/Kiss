@@ -4,10 +4,16 @@
 # with Kiss, for you to change into yours, and has Kiss as libs/Kiss.jar.
 # This clone of Kiss is not changed.  Keep it: upgrade-kiss is run from it too.
 
-if [ $# -ne 1 ]; then
+FRONTEND=1
+if [ "$1" = "--no-frontend" ]; then
+	FRONTEND=
+	shift
+fi
+if [ $# -ne 1 ] || [ "${1#-}" != "$1" ]; then
 	echo
-	echo "Usage: $0 path-to-new-application"
+	echo "Usage: $0 [--no-frontend] path-to-new-application"
 	echo
+	echo '--no-frontend makes one with only a back end, such as an MCP or REST server.'
 	echo 'The directory is created.  It may exist if it is empty except for .git or .svn.'
 	exit 1
 fi
@@ -32,13 +38,16 @@ if [ -e "$APP" ] && { [ ! -d "$APP" ] || ls -A "$APP" | grep -qvxE '\.git|\.svn'
 fi
 
 # The files of a new application.  upgrade-kiss, below, adds those that are part of Kiss.
-FILES="src/main/backend src/main/frontend src/main/precompiled AI/ApplicationDetails.md $(grep -v '^#' app-files/files)"
+FILES="src/main/backend src/main/precompiled AI/ApplicationDetails.md $(grep -v '^#' app-files/files)"
+if [ -n "$FRONTEND" ]; then
+	FILES="$FILES src/main/frontend $(grep -v '^#' app-files/files-frontend)"
+fi
 
 mkdir -p "$APP" &&
 tar -cf - --exclude=src/main/frontend/kiss --exclude=ag-grid-community.min.noStyle.js --exclude=ckeditor.js \
 	--exclude='oauth.db*' --exclude='oauth.ini*' $FILES | tar -xf - -C "$APP" &&
 cp app-files/Tasks.java "$APP/src/main/precompiled/Tasks.java" &&
-cat app-files/gitignore >> "$APP/.gitignore" &&
+if [ -n "$FRONTEND" ]; then cat app-files/gitignore; else grep -v '^/src/main/frontend/' app-files/gitignore; fi >> "$APP/.gitignore" &&
 OUT=$(./upgrade-kiss "$APP" 2>&1) &&
 OUT=$(cd "$APP" && ./bld libs 2>&1)
 if [ $? -ne 0 ] || [ ! -f "$APP/src/main/.kiss-manifest" ]; then
@@ -56,4 +65,8 @@ echo "Your new application is in $APP"
 echo
 echo "  1. If you develop more than one, give it its own portBase in src/main/precompiled/Tasks.java."
 echo "  2. In that directory, run ./bld develop"
-echo "  3. Go to http://localhost:8000 (or your portBase), and log in as kiss with password: password"
+if [ -n "$FRONTEND" ]; then
+	echo "  3. Go to http://localhost:8000 (or your portBase), and log in as kiss with password: password"
+else
+	echo "  3. The back end is at http://localhost:8001 (or your portBase + 1)."
+fi

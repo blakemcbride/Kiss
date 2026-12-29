@@ -273,7 +273,7 @@ use it get the override. Other methods to override in `Tasks`:
 | `databaseDrivers(dep)` | all; to choose, call `postgresql(dep)`, `sqlite(dep)`, `sqlServer(dep)`, `oracle(dep)` |
 | `coreDependencies(dep)`, `testDependencies(dep)` | what Kiss needs; JUnit |
 | `pomLocalJars(pom, libPath)` | the jars shipped in `libs/` |
-| `usesFrontend()` | true if `index.html` refers to `kiss/`; if false the front end is not unpacked |
+| `usesFrontend()` | true if `src/main/frontend/index.html` refers to `kiss/`; if false (also when there is no `index.html`) the Kiss front end is not unpacked, `develop` runs only the back end, and `start-frontend`/`stop-frontend` do nothing. Other files in `src/main/frontend` are still in the WAR |
 | `warName()` | `Kiss.war` |
 | `afterStage(dir)` | nothing; called when `work/exploded` has been filled |
 
@@ -294,7 +294,7 @@ Java source is in the Kiss repository. The build uses the source if
 - The inline script in `index.html` must be the one of that Kiss version (the CSP pins its hash): `develop` and
   `start-backend` warn, `war` fails.
 - Upgrade: from a Kiss clone, `./upgrade-kiss <app>`. New application: `./new-app <new directory>`,
-  also from a Kiss clone, which it does not change; it contains the example application. An application with a copy of the Kiss source: `./convert-to-jar <app>`. `./bld version` shows the version of Kiss.
+  also from a Kiss clone, which it does not change; it contains the example application (`--no-frontend`: only its back end). An application with a copy of the Kiss source: `./convert-to-jar <app>`. `./bld version` shows the version of Kiss.
 
 **`Kiss.jar`** (`./bld jar`, in the Kiss repository) holds all of the framework: the classes
 (compiled for Java 17), the Lisp support files, `log4j2.xml`, and under `META-INF/kiss` the

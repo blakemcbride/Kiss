@@ -48,6 +48,14 @@ if [ -n "$CHANGED" ]; then
 	exit 1
 fi
 
+# Without a front end, as KissTasks.usesFrontend() decides it, less of Kiss is needed.
+FRONTEND=
+if grep -qs 'kiss/' src/main/frontend/index.html; then
+	FRONTEND=1
+fi
+NEEDED=("$KISS/app-files/files")
+[ -n "$FRONTEND" ] && NEEDED+=("$KISS/app-files/files-frontend")
+
 # What belongs to Kiss
 PATHS=(src/main/core src/main/frontend/kiss src/test/core/org/kissweb AI/KnowledgeBase.md)
 for f in "$KISS"/src/main/frontend/lib/*; do
@@ -92,7 +100,7 @@ echo
 # Other files of Kiss that are of no use in an application
 git -C "$KISS" log --all --format= --name-only --no-renames | sort -u |
 	grep -vE '^(src/main/(core|backend|frontend|precompiled)|src/test|libs|AI|\.idea)/' |
-	grep -vxF -f <(grep -v '^#' "$KISS/app-files/files") |
+	grep -vxF -f <(grep -hv '^#' "${NEEDED[@]}") |
 	grep -vxE 'bld|bld\.cmd|build\.xml|SimpleWebServer\.jar|LICENSE\.txt' |
 	while read -r f; do
 		[ -f "$f" ] || continue
@@ -111,7 +119,11 @@ touch "$TMP/remove" "$TMP/changed"
 
 if [ $VCS = git ]; then
 	git rm -r -q --ignore-unmatch -- "${HAVE[@]}"
-	cat "$KISS/app-files/gitignore" >> .gitignore
+	if [ -n "$FRONTEND" ]; then
+		cat "$KISS/app-files/gitignore"
+	else
+		grep -v '^/src/main/frontend/' "$KISS/app-files/gitignore"
+	fi >> .gitignore
 else
 	for p in "${HAVE[@]}"; do
 		if svn info "$p" >/dev/null 2>&1; then
@@ -124,8 +136,10 @@ else
 		[ -d "$dir" ] && svn propset -q svn:ignore "$( (svn propget svn:ignore "$dir" 2>/dev/null; printf '%s\n' "$@") | sed '/^$/d' | sort -u)" "$dir"
 	}
 	ignore src/main .kiss-manifest
-	ignore src/main/frontend kiss
-	ignore src/main/frontend/lib ag-grid-community.min.noStyle.js ckeditor.js
+	if [ -n "$FRONTEND" ]; then
+		ignore src/main/frontend kiss
+		ignore src/main/frontend/lib ag-grid-community.min.noStyle.js ckeditor.js
+	fi
 	ignore AI KnowledgeBase.md
 fi
 # Whatever of it was not under version control

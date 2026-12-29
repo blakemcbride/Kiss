@@ -115,3 +115,8 @@ Kiss change log
 - Connection.getPrimaryColumns() and getPrimaryColumnName() accept a table name that states its
   schema, such as admin.tenant. They used to fail with "No primary column", and so did updating
   or deleting a record made with newRecord("admin.tenant").
+
+- An application that does not use the Kiss front end, one whose index.html does not refer to kiss/
+  or that has none, is now treated as such throughout: develop runs only the back end, and
+  start-frontend and stop-frontend say that there is no front end. "new-app --no-frontend" creates
+  an application with only a back end. See "Applications Without a Front End" in the book.

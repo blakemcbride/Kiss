@@ -45,44 +45,36 @@ This chapter will detail the steps needed to accomplish this.
 @section Back-end-only System
 
 A back-end-only system is a complete system minus the front-end portion of the system.
-The git repo is also deleted since it is meaningless in this scenario.
 
 @subsection Creating
 
-In order to create a back-end-only system you start with a new
-application made by @code{new-app} and delete the front-end
-portion.  That leaves you with a back-end-only system.  However, before
-doing that, you must install the third-party libraries.  The following
-commands will accomplish this whole process.
+Run the following in the @emph{Kiss} clone:
 
 @example
-./bld libs                   (Linux or macOS)
-./remove-frontend remove
+./new-app --no-frontend ~/MyApp     (Linux or macOS)
     or
-bld libs                     (Windows)
-remove-frontend remove
+new-app --no-frontend \MyApp        (Windows)
 @end example
 
-Once these commands have been run, what you have left is a back-end-only system.  The git 
-repository it came in will have been deleted as well as the front-end portion of the system.
-The procedure for developing, deploying, and upgrading the system will be slightly modified as 
-described herein.
+In an existing application, delete @code{src/main/frontend}.  If you want
+Tomcat to show a page of your own, keep an @code{index.html} that does not
+refer to the @code{kiss} directory.  @emph{bld} sees from that file, or from
+its absence, that the application does not use the @emph{Kiss} front end.
 
 
 @subsection Developing
 
-The main difference between developing on a back-end-only system vs.@: a 
-whole system is just that the command used to start the back-end is
-slightly different.  The locations of all the back-end pieces are
-the same.  Once running, the system may be modified while running just
-the same.
+The locations of all the back-end pieces are the same as in a whole system.
+Once running, the system may be modified while running just the same.
 
 Use the following command to build and run the back-end:
 @example
-./bld develop-backend         (Linux or macOS)
+./bld develop         (Linux or macOS)
      or
-bld develop-backend           (Windows)
+bld develop           (Windows)
 @end example
+
+It starts only the back-end, and shows its address.
 
 Viewing the server log is done in the same way as before.
 
@@ -95,8 +87,7 @@ they will be treated as two separate systems by the server.
 
 @subsection Upgrading
 
-Upgrading a back-end-only project is done the same way as upgrading a full system except that after the upgrade, you'll need to run the 
-@code{remove-frontend} script again. @xref{updates,,System Updates}
+Upgrading a back-end-only project is done the same way as upgrading a full system.  @xref{updates,,System Updates}
 
 @section Front-end-only System
 

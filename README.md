@@ -42,7 +42,8 @@ additional compiles or deploys.
     ./new-app ~/MyApp
 
 This creates an application in a directory of its own, with the example application as
-its starting point and all of Kiss in one file, `libs/Kiss.jar`.
+its starting point and all of Kiss in one file, `libs/Kiss.jar`.  With `--no-frontend` it has only a
+back end, such as for an MCP or REST server.
 
 ### Upgrading an application
 

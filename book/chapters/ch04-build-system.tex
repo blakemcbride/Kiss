@@ -83,7 +83,7 @@ The methods meant to be overridden are these:
 \texttt{applicationLocalDependencies} & JARs you keep in \texttt{libs/} yourself and compile against.  None by default. \\
 \texttt{databaseDrivers} & The database drivers to download.  All of them by default; to choose, call \texttt{postgresql}, \texttt{sqlite}, \texttt{sqlServer}, or \texttt{oracle}. \\
 \texttt{pomLocalJars} & Describes in \texttt{pom.xml} the JARs that are not downloaded (Section~\ref{sec:build-pom}). \\
-\texttt{usesFrontend} & Whether to unpack the front-end framework.  By default, if \texttt{index.html} refers to the \texttt{kiss} directory. \\
+\texttt{usesFrontend} & Whether the application uses the Kiss front end (Section~\ref{sec:build-nofrontend}).  By default, if \texttt{index.html} refers to the \texttt{kiss} directory. \\
 \texttt{warName} & The file name of the WAR in \texttt{work/}.  \texttt{Kiss.war} by default. \\
 \texttt{afterStage} & Called when \texttt{work/exploded} has been filled and before it is packaged or run, for an application that has files to add.  Does nothing by default. \\
 \bottomrule
@@ -149,6 +149,24 @@ This two-stage design means the build engine itself rebuilds only when its sourc
 \begin{notebox}
 On Linux, macOS, BSD, and other Unix-like systems, invoke the script as \texttt{./bld} (the leading \texttt{./} is required because the current directory is not on \texttt{PATH}).  On Windows, invoke it without the prefix as \texttt{bld} --- this runs the \texttt{bld.cmd} batch file.  Throughout this book, examples use the \texttt{./bld} form; Windows users should drop the \texttt{./} prefix.
 \end{notebox}
+
+\section{Applications Without a Front End}
+\label{sec:build-nofrontend}
+
+An MCP server, a REST server, or the back end of a mobile application has no use for the Kiss front end\index{back-end-only application}.  \texttt{bld} recognizes such an application by its \texttt{src/main/frontend/index.html}: if the file does not refer to the \texttt{kiss} directory, or there is no such file, then
+
+\begin{itemize}
+  \item the front-end framework is not unpacked from \texttt{Kiss.jar}, and is not in the WAR as files;
+  \item \texttt{./bld develop} runs only the back end, and shows its address;
+  \item \texttt{start-frontend} and \texttt{stop-frontend} are not listed, and only say that there is no front end.
+\end{itemize}
+
+\noindent
+Anything the application does have in \texttt{src/main/frontend}, such as a single static page, is still part of the WAR, and Tomcat serves it on the back-end port.  Without an \texttt{index.html}, the root address answers 404.
+
+There is nothing to configure.  An application that is not recognized correctly can say so itself by overriding \texttt{usesFrontend} in \texttt{Tasks.java}.  The choice is not permanent: with an \texttt{index.html} that refers to \texttt{kiss}, the next \texttt{bld} unpacks the framework.
+
+To begin such an application, use \texttt{./new-app --no-frontend} (Section~\ref{sec:setup-new-app}).
 
 \section{IDE Integration via Ant (\texttt{build.xml})}
 \label{sec:build-ant}

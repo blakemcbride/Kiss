@@ -211,7 +211,10 @@ public class KissTasks {
     }
 
     /**
-     * Whether the application uses the Kiss front end.  If not, its files are not unpacked from Kiss.jar.
+     * Whether the application uses the Kiss front end.  If not, its files are not unpacked from Kiss.jar, and
+     * the front-end development server is not used.  Whatever the application has in src/main/frontend is still
+     * part of it, and is served by Tomcat.
+     * <br><br>
      * By default, true if the application's src/main/frontend/index.html refers to the kiss directory.
      *
      * @return true if it does
@@ -291,11 +294,14 @@ public class KissTasks {
      */
     public void listTasks() {
         println("");
+        final boolean frontend = usesFrontend();
         println("develop                  build and run the entire system in the foreground");
         println("start-backend            build and run backend in the background");
-        println("start-frontend           build and run frontend in the background");
+        if (frontend)
+            println("start-frontend           build and run frontend in the background");
         println("stop-backend             stop the background backend");
-        println("stop-frontend            stop the background frontend");
+        if (frontend)
+            println("stop-frontend            stop the background frontend");
         println("build                    build the entire system but don't run it");
         println("war                      create deployable war file");
 
@@ -595,10 +601,11 @@ public class KissTasks {
      * 3. set up a local tomcat server<br>
      * 4. deploy the war file to the local tomcat<br>
      * 5. run the local tomcat backend<br>
-     * 6. run the local tomcat frontend<br>
+     * 6. run the local tomcat frontend, if the application has one<br>
      */
     public void develop() {
-        Process proc;
+        final boolean frontend = usesFrontend();
+        Process proc = null;
         buildSystem();
         setupTomcat();
         removeDeployedWar();
@@ -608,16 +615,21 @@ public class KissTasks {
             runWait(true, "tomcat\\bin\\debug.cmd");
         else
             runWait(true, "tomcat/bin/debug");
-        proc = runBackground("java -jar SimpleWebServer.jar -d src/main/frontend -p " + frontendPort);
+        if (frontend)
+            proc = runBackground("java -jar SimpleWebServer.jar -d src/main/frontend -p " + frontendPort);
         println("***** SERVER IS RUNNING *****");
         warnIndex();
         println("Server log can be viewed at " + cwd() + "/tomcat/logs/catalina.out or via the view-log command");
-        println("You can browse to http://localhost:" + frontendPort + "   (do not use port " + backendPort + ")");
+        if (frontend)
+            println("You can browse to http://localhost:" + frontendPort + "   (do not use port " + backendPort + ")");
+        else
+            println("The backend is at http://localhost:" + backendPort);
         println("The app can also be debugged at port " + debugPort);
         println("hit any key to stop tomcat");
         readChar();
         shutdownTomcat();
-        killProcess(proc);
+        if (proc != null)
+            killProcess(proc);
     }
 
     /**
@@ -642,6 +654,7 @@ public class KissTasks {
         println("***** SERVER IS RUNNING *****");
         warnIndex();
         println("Server log can be viewed at " + cwd() + "/tomcat/logs/catalina.out or via the view-log command");
+        println("The backend is at http://localhost:" + backendPort);
         println("The app can also be debugged at port " + debugPort);
         println("To stop the backend, type 'bld stop-backend'");
     }
@@ -657,8 +670,10 @@ public class KissTasks {
      * Start the frontend development server.
      */
     public void startFrontend() {
+        if (noFrontend())
+            return;
         if (!KissJar.isSource())
-            KissJar.unpack(usesFrontend());
+            KissJar.unpack(true);
         runBackground("java -jar SimpleWebServer.jar -d src/main/frontend -p " + frontendPort);
         println("To stop the frontend, type 'bld stop-frontend'");
     }
@@ -667,7 +682,19 @@ public class KissTasks {
      * Stop the front-end development server.
      */
     public void stopFrontend() {
+        if (noFrontend())
+            return;
         stopFrontendServer();
+    }
+
+    /**
+     * Tell the developer if there is no front end to start or stop.
+     */
+    private boolean noFrontend() {
+        if (usesFrontend())
+            return false;
+        println("This application has no Kiss front end.  Use 'bld develop' or 'bld start-backend'.");
+        return true;
     }
 
     /**
