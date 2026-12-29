@@ -107,10 +107,10 @@ The front end is a special case, because browsers, the development server, and y
 \end{itemize}
 
 \noindent
-They are build output, and the \texttt{.gitignore} of a new application excludes them from version control.  After a fresh checkout they are missing until you run \texttt{bld}; any task that builds will do, and \texttt{./bld libs} is the shortest.
+They are build output, and the \texttt{.gitignore} of a new application excludes them from version control.  In a new application, and after a fresh checkout, they are missing until you run \texttt{bld}; any task that builds will do, and \texttt{./bld libs} is the shortest.
 
 \begin{warnbox}
-Do not make lasting changes to the unpacked files.  Editing one to try something out is fine, and \texttt{bld} reminds you of it each time it runs.  But the change belongs in Kiss itself: the next version of \texttt{Kiss.jar} would replace the file, so \texttt{bld} refuses that version, naming the file, until you have dealt with it.  To undo a change, delete the file and run \texttt{bld}.
+Do not make lasting changes to the unpacked files.  Editing one to try something out is fine, and \texttt{bld} reminds you of it each time it runs.  But the change belongs in Kiss itself: the next version of \texttt{Kiss.jar} would replace the file, so \texttt{bld} refuses that version, naming the file, until you have dealt with it.  To undo a change, delete the file and run \texttt{bld}.  \texttt{./bld realclean} removes the unpacked files, but keeps any you have changed.
 \end{warnbox}
 
 \subsection{Upgrading Kiss}
@@ -123,7 +123,7 @@ From an up-to-date clone of Kiss, not from your application:
 \end{lstlisting}
 
 \noindent
-This builds \texttt{Kiss.jar} and copies it, the \texttt{bld} scripts, and the few JARs Kiss ships with into the application.  It also copies \texttt{Kiss-sources.jar}, which you can attach in your IDE to step into Kiss with the debugger.  The next \texttt{bld} in the application replaces the unpacked files and rebuilds the application from scratch against the new version.
+This builds \texttt{Kiss.jar} and copies it, the \texttt{bld} scripts, and the few JARs Kiss ships with into the application.  The next \texttt{bld} in the application replaces the unpacked files and rebuilds the application from scratch against the new version.
 
 One piece of Kiss has to be in a file of yours: the short script in \texttt{index.html} that starts the front end.  Kiss allows browsers to run only the exact script it was built with (Chapter~\ref{ch:caching-security}).  If a new version of Kiss has a different one, \texttt{develop} prints a warning, \texttt{war} refuses to build, and both name the file to copy the script from.
 
@@ -192,7 +192,8 @@ If the backend is not running when \texttt{stop-backend} is invoked (for example
 \begin{lstlisting}[style=shell]
 # Remove compiled files (keep JARs and Tomcat)
 ./bld clean
-# Remove build artifacts, JARs, and Tomcat
+# Also remove downloaded JARs, Tomcat, and the
+# files unpacked from Kiss.jar
 ./bld realclean
 ./bld ideclean        # Total cleanup including IDE files
 \end{lstlisting}
@@ -354,7 +355,7 @@ Kiss includes several convenience scripts in the project root:
 \texttt{kill-tomcat} & Force-stop the Tomcat process. \\
 \texttt{view-log} & Tail the server log (\texttt{tomcat/logs/catalina.out}). \\
 \texttt{upgrade-kiss} & Run in a Kiss clone, put that version of Kiss in an application (Section~\ref{sec:build-upgrade}). \\
-\texttt{new-app} & Turn a fresh Kiss clone into a new application that has Kiss as \texttt{libs/Kiss.jar}. \\
+\texttt{new-app} & Run in a Kiss clone, create a new application (Section~\ref{sec:setup-new-app}). \\
 \texttt{build-dist} & Package the application with Tomcat into a distributable zip. \\
 \texttt{shrink} & Minify JavaScript files using UglifyJS. \\
 \texttt{expand} & Restore original (unminified) JavaScript files. \\

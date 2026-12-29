@@ -41,7 +41,7 @@ for %%N in (commons-compress commons-io commons-lang3) do (
 )
 copy /y libs\abcl.jar "%~1\libs" >nul
 copy /y work\Kiss.jar "%~1\libs" >nul
-for %%F in (work\Kiss-sources.jar bld bld.cmd build.xml SimpleWebServer.jar) do copy /y %%F "%~1" >nul
+for %%F in (bld bld.cmd build.xml SimpleWebServer.jar) do copy /y %%F "%~1" >nul
 
 echo.
 echo See Changes.txt for what is new.  Run bld in the application to finish.

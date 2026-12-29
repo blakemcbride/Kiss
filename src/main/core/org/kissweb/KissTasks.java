@@ -301,7 +301,7 @@ public class KissTasks {
 
         println("");
         println("clean                    remove all compiled files");
-        println("realclean                + remove downloaded jar files and tomcat");
+        println("realclean                + remove downloaded jar files, tomcat, and the files unpacked from Kiss.jar");
         println("ideclean                 + IDE files");
         println("");
 
@@ -675,8 +675,11 @@ public class KissTasks {
      */
     public void javadoc() {
         libs();
-        buildJavadoc(KissJar.isSource() ? "src/main/core" : "src/main/precompiled", LIBS, BUILDDIR + "/javadoc",
-                exists("JavaDocOverview.html") ? "JavaDocOverview.html" : null);
+        final String overview = exists("JavaDocOverview.html") ? "JavaDocOverview.html" : null;
+        if (KissJar.isSource())
+            buildJavadoc("src/main/core", LIBS, BUILDDIR + "/javadoc", overview);
+        else    //  An application need not document everything, but mistakes in what it does document are shown.
+            buildJavadoc("src/main/precompiled", LIBS, BUILDDIR + "/javadoc", overview, "-Xdoclint:all,-missing");
     }
 
     /**
@@ -684,6 +687,7 @@ public class KissTasks {
      * -- all files that were built<br><br>
      * Do not remove:<br>
      * -- the downloaded jar files, tomcat<br>
+     * -- the files unpacked from Kiss.jar<br>
      * -- the IDE files
      */
     public void clean() {
@@ -697,12 +701,15 @@ public class KissTasks {
     /**
      * Remove:<br>
      * -- all files that were built<br>
-     * -- the downloaded jar files, tomcat<br><br>
+     * -- the downloaded jar files, tomcat<br>
+     * -- the files unpacked from Kiss.jar<br><br>
      * Do not remove:<br>
      * -- the IDE files
      */
     public void realclean() {
         clean();
+        if (!KissJar.isSource())
+            KissJar.removeUnpacked();
         rmRegex("src/main/frontend/lib", "jquery.*");
         delete(foreignLibs);
         rmTree("tomcat");

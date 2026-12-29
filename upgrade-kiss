@@ -51,7 +51,7 @@ for jar in libs/abcl.jar libs/commons-*.jar; do
 	cp $jar "$APP/libs/"
 done
 cp work/Kiss.jar "$APP/libs/"
-cp work/Kiss-sources.jar bld bld.cmd build.xml SimpleWebServer.jar "$APP/"
+cp bld bld.cmd build.xml SimpleWebServer.jar "$APP/"
 
 echo
 echo "Kiss was: ${OLD:-not there}"

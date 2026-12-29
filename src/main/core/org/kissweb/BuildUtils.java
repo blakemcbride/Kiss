@@ -1252,6 +1252,19 @@ public class BuildUtils {
      * @param overviewFile the overview file for JavaDoc generation or null
      */
     public static void buildJavadoc(String srcPath, String libPath, String destDir, String overviewFile) {
+        buildJavadoc(srcPath, libPath, destDir, overviewFile, null);
+    }
+
+    /**
+     * Build JavaDocs
+     *
+     * @param srcPath the source directory containing Java files
+     * @param libPath the library path for dependencies
+     * @param destDir the destination directory for generated JavaDocs
+     * @param overviewFile the overview file for JavaDoc generation or null
+     * @param options additional options for the javadoc command or null
+     */
+    public static void buildJavadoc(String srcPath, String libPath, String destDir, String overviewFile, String options) {
         final boolean showOutput = true;  // good for debugging
         if (!new File(srcPath).exists())
             throw new RuntimeException("buildJavadoc: directory \"" + srcPath + "\" does not exist");
@@ -1262,11 +1275,13 @@ public class BuildUtils {
         if (allFiles != null  &&  !allFiles.isEmpty()  &&  indexFile.lastModified() < latestSourceDate) {
             mkdir(destDir);
             String srcFiles = writeDocArgsToFile(allSourceFiles(libPath, ".jar"), allFiles);
-            // for some reason, Windows hangs if we don't show the output
+            String cmd = "javadoc -d " + destDir;
+            if (options != null)
+                cmd += " " + options;
             if (overviewFile != null)
-                runWait(showOutput || isWindows, "javadoc -d " + destDir + " -overview " + overviewFile + " @" + srcFiles);
-            else
-                runWait(showOutput || isWindows, "javadoc -d " + destDir + " @" + srcFiles);
+                cmd += " -overview " + overviewFile;
+            // for some reason, Windows hangs if we don't show the output
+            runWait(showOutput || isWindows, cmd + " @" + srcFiles);
             rm(srcFiles);
         }
     }

@@ -101,7 +101,9 @@ Kiss change log
   work when Kiss is in a jar.
 
 - An application now has Kiss as one file, libs/Kiss.jar, in place of a copy of its source. bld
-  unpacks the front end and AI/KnowledgeBase.md from it. upgrade-kiss replaces the jar, new-app
-  makes an application of this kind, and the new convert-to-jar converts an existing one. An
-  application must be converted before upgrade-kiss will upgrade it. See "How an Application
-  Contains Kiss" in the build system chapter of the book, and "Kiss Framework Updates" in the manual.
+  unpacks the front end and AI/KnowledgeBase.md from it. upgrade-kiss replaces the jar, and the
+  new convert-to-jar converts an existing application, including its Tasks.java and index.html.
+  new-app now takes the directory of the new application, creates it there, and leaves the clone
+  of Kiss as it is. An application must be converted before upgrade-kiss will upgrade it. bld
+  realclean removes the unpacked files. See "How an Application Contains Kiss" in the build
+  system chapter of the book, and "Kiss Framework Updates" in the manual.

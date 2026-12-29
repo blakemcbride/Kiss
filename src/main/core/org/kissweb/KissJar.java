@@ -103,13 +103,8 @@ class KissJar {
                     + "\nPut any changes you want to keep in Kiss, then delete the files and run bld again.");
 
         for (String name : have.keySet())
-            if (!wanted.containsKey(name)) {
-                final File f = new File(name);
-                rm(name);
-                //  Remove directories this leaves empty.  Deleting one that is not empty does nothing.
-                for (File d = f.getParentFile(); d != null && d.getPath().replace('\\', '/').startsWith(FRONTEND) && d.delete(); )
-                    d = d.getParentFile();
-            }
+            if (!wanted.containsKey(name))
+                remove(name);
         final StringBuilder manifest = new StringBuilder(jarHash).append(" ").append(JAR).append("\n");
         for (Map.Entry<String, byte[]> e : wanted.entrySet()) {
             write(new File(e.getKey()), e.getValue());
@@ -117,6 +112,40 @@ class KissJar {
         }
         write(new File(MANIFEST), manifest.toString().getBytes(StandardCharsets.UTF_8));
         println("unpacked Kiss " + version());
+    }
+
+    /**
+     * Remove the files that were unpacked, except any that have been changed since.
+     */
+    static void removeUnpacked() {
+        final Map<String, String> have = new TreeMap<>();
+        final List<String> edited = new ArrayList<>();
+        readManifest(have);
+        for (Map.Entry<String, String> e : have.entrySet()) {
+            final String name = e.getKey();
+            final File f = new File(name);
+            if (!f.exists())
+                continue;
+            if (hash(f).equals(e.getValue()))
+                remove(name);
+            else
+                edited.add(name);
+        }
+        if (edited.isEmpty())
+            rm(MANIFEST);
+        else    //  The manifest is what tells that they were changed.
+            println("NOTE: these files are part of Kiss but have been changed here, and were not removed:\n    "
+                    + String.join("\n    ", edited));
+    }
+
+    /**
+     * Remove a file, and the front-end directories that leaves empty.
+     */
+    private static void remove(String name) {
+        rm(name);
+        //  Deleting a directory that is not empty does nothing.
+        for (File d = new File(name).getParentFile(); d != null && d.getPath().replace('\\', '/').startsWith(FRONTEND) && d.delete(); )
+            d = d.getParentFile();
     }
 
     /**

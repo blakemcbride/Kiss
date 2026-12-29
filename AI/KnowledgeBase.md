@@ -238,6 +238,8 @@ class ServiceName {
   "scan the jar this launcher is itself running from." Pointing it explicitly at the jar makes the
   launcher open and scan that jar's own classes.
 - `./bld clean` - Clean build artifacts
+- `./bld realclean` - Also remove downloaded jars, Tomcat, and the files unpacked from `Kiss.jar`
+  (edited ones are kept and named; the next `bld` puts the rest back)
 - `./bld javadoc` - Generate JavaDoc documentation
 
 ### Build System Architecture
@@ -279,10 +281,10 @@ use it get the override. Other methods to override in `Tasks`:
 runs instance ones.
 
 **An application has Kiss as `libs/Kiss.jar`, not as source.** It has no `src/main/core`; the framework's
-Java source is in the Kiss repository and in `Kiss-sources.jar`. The build uses the source if
+Java source is in the Kiss repository. The build uses the source if
 `src/main/core/org/kissweb/KissTasks.java` exists (the Kiss repository) and the jar otherwise.
 - `libs/Kiss.jar` is committed. `src/main/frontend/kiss/`, Kiss's files in `src/main/frontend/lib/`, and
-  `AI/KnowledgeBase.md` are **unpacked from it by `bld`** (`KissJar`) and ignored by version control, so after
+  `AI/KnowledgeBase.md` are **unpacked from it by `bld`** (`KissJar`) and ignored by version control, so in a new application or after
   a fresh checkout run any `bld` task once (`./bld libs` is enough). `src/main/.kiss-manifest` records
   them. **Do not edit them in an application**; change them in Kiss. `bld` names edited ones and
   refuses a new `Kiss.jar` while there are any.
@@ -291,14 +293,14 @@ Java source is in the Kiss repository and in `Kiss-sources.jar`. The build uses 
 - `src/main/WEB-INF/web-secure.xml`, `web-unsafe.xml` and `log4j2.xml`, if present, are used instead of Kiss's.
 - The inline script in `index.html` must be the one of that Kiss version (the CSP pins its hash): `develop` and
   `start-backend` warn, `war` fails.
-- Upgrade: from a Kiss clone, `./upgrade-kiss <app>`. New application: `./new-app` in a fresh clone. An application with a
-  copy of the Kiss source: `./convert-to-jar <app>`. `./bld version` shows the version of Kiss.
+- Upgrade: from a Kiss clone, `./upgrade-kiss <app>`. New application: `./new-app <new directory>`,
+  also from a Kiss clone, which it does not change; it contains the example application. An application with a copy of the Kiss source: `./convert-to-jar <app>`. `./bld version` shows the version of Kiss.
 
 **`Kiss.jar`** (`./bld jar`, in the Kiss repository) holds all of the framework: the classes
 (compiled for Java 17), the Lisp support files, `log4j2.xml`, and under `META-INF/kiss` the
 front-end framework (`frontend/kiss`, `frontend/lib`), `web-secure.xml`, `web-unsafe.xml`, `index.html`
 and this file. Its manifest has `Kiss-Version` (build date) and `Kiss-Commit`.
-`Kiss-sources.jar` is for debuggers; keep it off the class path, where `javac` may compile
+`work/Kiss-sources.jar` is for debuggers and stays in the Kiss clone; keep it off the class path, where `javac` may compile
 sources it finds. `ABCL` loads its Lisp files through the class loader, so they work from a jar.
 
 When generic build functionality accumulates in `Tasks.java`, upstream it into

@@ -221,7 +221,7 @@ are skipped.
 ./upgrade-kiss ~/GitHub.blakemcbride/SvnHub
 ```
 
-It builds the jar, then copies `Kiss.jar`, `Kiss-sources.jar`, `bld`, `bld.cmd`,
+It builds the jar, then copies `Kiss.jar`, `bld`, `bld.cmd`,
 `SimpleWebServer.jar` and the committed library jars. It deletes nothing, and
 refuses an application that still has `src/main/core`. The next `./bld` does the rest.
 
@@ -244,7 +244,8 @@ the unpacked files, installs the jar, the short `Tasks.java` and the ignore entr
 6. Run `upgrade-kiss`, bring the script in `index.html` up to date, run `./bld develop`.
 7. Test login, a grid, a popup, a report, and the WAR through Tomcat.
 
-`convert-to-jar` does steps 3 to 6, except for the application's own part of `Tasks.java`. To undo, revert the commit and run `./bld clean`.
+`convert-to-jar` does steps 3 to 6, except for the application's own tasks. It also
+removes unmodified files of Kiss that an application does not need. To undo, revert the commit and run `./bld clean`.
 
 ## 8. Order of work
 

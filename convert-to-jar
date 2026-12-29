@@ -17,7 +17,11 @@ if [ $# -ne 1 ]; then
 	exit 1
 fi
 KISS=$PWD
-APP=${1%/}
+APP=$(cd "$1" 2>/dev/null && pwd)
+if [ -z "$APP" ]; then
+	echo "$1 does not exist."
+	exit 1
+fi
 if [ ! -f src/main/core/org/kissweb/KissTasks.java ] || [ ! -d .git ]; then
 	echo "This is not a Kiss clone."
 	exit 1
@@ -55,10 +59,12 @@ for p in "${PATHS[@]}"; do
 done
 
 # A file that is not some version of a file of Kiss was changed or added by the application.
-KNOWN=$(mktemp)
-FILES=$(mktemp)
-trap 'rm -f "$KNOWN" "$FILES"' EXIT
-git -C "$KISS" rev-list --objects --all | cut -d' ' -f1 | sort -u > "$KNOWN"
+TMP=$(mktemp -d) || exit 1
+trap 'rm -rf "${TMP:?}"' EXIT
+KNOWN=$TMP/known
+FILES=$TMP/files
+git -C "$KISS" rev-list --objects --all > "$TMP/objects"
+cut -d' ' -f1 "$TMP/objects" | sort -u > "$KNOWN"
 find "${HAVE[@]}" -type f > "$FILES"
 OWN=$(paste -d' ' <(git hash-object --no-filters --stdin-paths < "$FILES") "$FILES" | sort | join -v1 - "$KNOWN" | cut -d' ' -f2-)
 if [ -n "$OWN" ]; then
@@ -70,7 +76,39 @@ if [ -n "$OWN" ]; then
 	fi
 fi
 
-PORT=$(sed -n 's/.*int portBase *= *\([0-9]*\).*/\1/p' src/main/precompiled/Tasks.java | head -1)
+# Make the new Tasks.java and index.html, before anything is changed.
+versions() {    # name of file, directory for all versions of it that Kiss has had
+	mkdir "$2"
+	grep "/$1\$" "$TMP/objects" | while read -r hash path; do
+		git -C "$KISS" cat-file blob "$hash" > "$2/$hash"
+	done
+}
+versions Tasks.java "$TMP/tasks"
+versions frontend/index.html "$TMP/index"
+mkdir "$TMP/out"
+echo
+(cd "$KISS" && java app-files/Convert.java "$APP" "$TMP/tasks" "$TMP/index" "$TMP/out") || exit 1
+
+# Other files of Kiss that are of no use in an application
+git -C "$KISS" log --all --format= --name-only --no-renames | sort -u |
+	grep -vE '^(src/main/(core|backend|frontend|precompiled)|src/test|libs|AI|\.idea)/' |
+	grep -vxF -f <(grep -v '^#' "$KISS/app-files/files") |
+	grep -vxE 'bld|bld\.cmd|build\.xml|SimpleWebServer\.jar|LICENSE\.txt' |
+	while read -r f; do
+		[ -f "$f" ] || continue
+		if [ $VCS = git ]; then
+			git ls-files --error-unmatch -- "$f" >/dev/null 2>&1 || continue
+		else
+			svn info "$f" >/dev/null 2>&1 || continue
+		fi
+		if grep -qx "$(git -C "$KISS" hash-object --path="$f" "$APP/$f")" "$KNOWN"; then
+			echo "$f" >> "$TMP/remove"
+		else
+			echo "$f" >> "$TMP/changed"
+		fi
+	done
+touch "$TMP/remove" "$TMP/changed"
+
 if [ $VCS = git ]; then
 	git rm -r -q --ignore-unmatch -- "${HAVE[@]}"
 	cat "$KISS/app-files/gitignore" >> .gitignore
@@ -85,7 +123,6 @@ else
 		shift
 		[ -d "$dir" ] && svn propset -q svn:ignore "$( (svn propget svn:ignore "$dir" 2>/dev/null; printf '%s\n' "$@") | sed '/^$/d' | sort -u)" "$dir"
 	}
-	ignore . Kiss-sources.jar
 	ignore src/main .kiss-manifest
 	ignore src/main/frontend kiss
 	ignore src/main/frontend/lib ag-grid-community.min.noStyle.js ckeditor.js
@@ -96,9 +133,27 @@ for p in "${HAVE[@]}"; do
 	rm -rf "./${p:?}"
 done
 
-# Keep the old Tasks.java to take the application's own tasks and libraries from.
-mv src/main/precompiled/Tasks.java Tasks.java.old
-sed "s/portBase = 8000/portBase = ${PORT:-8000}/" "$KISS/app-files/Tasks.java" > src/main/precompiled/Tasks.java
+while read -r f; do
+	if [ $VCS = git ]; then
+		git rm -q -- "$f"
+	else
+		svn delete -q --force "$f"
+		# and the directories that leaves empty
+		d=$(dirname "$f")
+		while [ "$d" != . ] && [ -z "$(ls -A "$d")" ]; do
+			svn delete -q --force "$d"
+			d=$(dirname "$d")
+		done
+	fi
+done < "$TMP/remove"
+
+if [ -f "$TMP/out/left" ]; then
+	cp src/main/precompiled/Tasks.java Tasks.java.old
+fi
+cp "$TMP/out/Tasks.java" src/main/precompiled/Tasks.java
+if [ -f "$TMP/out/index.html" ]; then
+	cp "$TMP/out/index.html" src/main/frontend/index.html
+fi
 
 cd "$KISS" || exit 1
 ./upgrade-kiss "$APP" || exit 1
@@ -107,10 +162,27 @@ if [ $VCS = git ]; then
 else
 	svn add -q "$APP/libs/Kiss.jar"
 fi
+
+cd "$APP" || exit 1
+if [ -s "$TMP/remove" ]; then
+	echo
+	echo "Removed $(wc -l < "$TMP/remove") files of Kiss that an application does not need, such as:"
+	sed 's|/.*|/|' "$TMP/remove" | sort -u | sed 's/^/    /'
+fi
+if [ -s "$TMP/changed" ]; then
+	echo
+	echo "These have the name of a file of Kiss but not its contents, so they were kept.  Delete those you do not need:"
+	sed 's/^/    /' "$TMP/changed"
+fi
+if [ -f "$TMP/out/left" ]; then
+	echo
+	echo "These lines of your Tasks.java were not carried over.  Put what you need of them in the new one, then"
+	echo "delete Tasks.java.old, which is your previous one:"
+	sed 's/^/    /' "$TMP/out/left"
+fi
+if [ -f pom.xml ] && ! grep -q 'BEGIN GENERATED DEPENDENCIES' pom.xml; then
+	echo
+	echo "Your pom.xml is older than the kind bld keeps up to date.  If you use it, start from the one in Kiss."
+fi
 echo
-echo "Now, in $APP:"
-echo "  1. Move your own libraries and tasks from Tasks.java.old to src/main/precompiled/Tasks.java,"
-echo "     and delete Tasks.java.old."
-echo "  2. Run ./bld develop, and deal with any warning about index.html."
-echo "  3. If you use pom.xml and it lacks the BEGIN GENERATED DEPENDENCIES line, start from the one in Kiss."
-echo "  4. Test, then commit."
+echo "Now run ./bld develop in $APP, test, then commit."

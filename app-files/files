@@ -1,0 +1,26 @@
+# The files in the top directory of an application, besides those upgrade-kiss puts there.
+# Used by new-app and convert-to-jar.
+.gitattributes
+.gitignore
+AGENTS.md
+CLAUDE.md
+build-dist
+expand
+is-tomcat-running
+kill-tomcat
+list-both
+make-frontend
+make-frontend.cmd
+package.json
+pom.xml
+remove-backend
+remove-backend.cmd
+remove-frontend
+remove-frontend.cmd
+schema.sql
+schema.sqlite
+serve
+serve.cmd
+shrink
+start-electron.js
+view-log

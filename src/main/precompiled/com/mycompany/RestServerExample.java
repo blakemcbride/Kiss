@@ -29,7 +29,8 @@ import java.io.IOException;
  * <br><br>
  * (2) Be sure to set the <code>urlPattern</code>.
  * <br><br>
- * (3) If basic authentication is being used, enable it by setting <code></code> and set the <code>username</code> and <code>password</code>.
+ * (3) If basic authentication is being used, set the user name and password in the call to
+ * <code>basicAuthenticate</code>.  They should come from <code>application.ini</code>.  Otherwise, remove the call.
  * <br><br>
  * (4) Since this will be Java code, Kiss will have to be rebuilt.
  * <br><br>

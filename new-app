@@ -1,35 +1,59 @@
 #!/usr/bin/env bash
 
-# Turns this clone of Kiss into the beginning of your new application.  Kiss itself
-# becomes libs/Kiss.jar, and things you likely do not want as part of your
-# application are removed.  It also disconnects from GitHub so
-# that your application can be associated with your own SCMS.
-#
-# To update your application with a new Kiss release, run upgrade-kiss from
-# another clone of Kiss.  (See the manual.)
+# Create a new application in a directory of its own.  It is the application that comes
+# with Kiss, for you to change into yours, and has Kiss as libs/Kiss.jar.
+# This clone of Kiss is not changed.  Keep it: upgrade-kiss is run from it too.
 
+if [ $# -ne 1 ]; then
+	echo
+	echo "Usage: $0 path-to-new-application"
+	echo
+	echo 'The directory is created.  It may exist if it is empty except for .git or .svn.'
+	exit 1
+fi
 if [ ! -f src/main/core/org/kissweb/KissTasks.java ]; then
-	echo "This is not a clone of Kiss."
+	echo "This is to be run in a clone of Kiss."
 	exit 1
 fi
-rm -f work/Kiss.jar work/Kiss-sources.jar
-./bld jar
-if [ ! -f work/Kiss.jar ] || [ ! -f work/Kiss-sources.jar ]; then
-	echo "Kiss.jar could not be built.  Nothing was changed."
+PARENT=$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)
+if [ -z "$PARENT" ]; then
+	echo "$(dirname "$1") does not exist."
 	exit 1
 fi
-cp work/Kiss.jar libs/
-cp work/Kiss-sources.jar .
-cp app-files/Tasks.java src/main/precompiled/Tasks.java
-cat app-files/gitignore >> .gitignore
+APP=$PARENT/$(basename "$1")
+case "$APP/" in
+	"$(pwd -P)"/*)
+		echo "The application cannot be inside the clone of Kiss."
+		exit 1;;
+esac
+if [ -e "$APP" ] && { [ ! -d "$APP" ] || ls -A "$APP" | grep -qvxE '\.git|\.svn'; }; then
+	echo "$APP exists and is not empty."
+	exit 1
+fi
 
-# What is in Kiss.jar
-rm -rf src/main/core src/main/frontend/kiss src/test/core/org AI/KnowledgeBase.md work
-rm -f src/main/frontend/lib/ag-grid-community.min.noStyle.js src/main/frontend/lib/ckeditor.js
+# The files of a new application.  upgrade-kiss, below, adds those that are part of Kiss.
+FILES="src/main/backend src/main/frontend src/main/precompiled AI/ApplicationDetails.md $(grep -v '^#' app-files/files)"
 
-rm -rf .git .github manual book tutorial notes app-files
-rm -f upgrade-kiss* convert-to-jar CONTRIBUTING.md README.md LICENSE.txt Changes.txt OAuth.md
+mkdir -p "$APP" &&
+tar -cf - --exclude=src/main/frontend/kiss --exclude=ag-grid-community.min.noStyle.js --exclude=ckeditor.js \
+	--exclude='oauth.db*' --exclude='oauth.ini*' $FILES | tar -xf - -C "$APP" &&
+cp app-files/Tasks.java "$APP/src/main/precompiled/Tasks.java" &&
+cat app-files/gitignore >> "$APP/.gitignore" &&
+OUT=$(./upgrade-kiss "$APP" 2>&1) &&
+OUT=$(cd "$APP" && ./bld libs 2>&1)
+if [ $? -ne 0 ] || [ ! -f "$APP/src/main/.kiss-manifest" ]; then
+	echo "$OUT"
+	echo
+	echo "The application was not completed.  Delete $APP before trying again."
+	exit 1
+fi
 
-# Unpack the parts of Kiss that must be on disk
-./bld libs
-rm -f new-app new-app.cmd
+# It builds.  Leave it as it is before it has been built.
+(cd "$APP" && ./bld realclean) >/dev/null
+
+echo
+echo "Your new application is in $APP"
+echo
+echo "  1. If you develop more than one, give it its own portBase in src/main/precompiled/Tasks.java."
+echo "  2. In that directory, run ./bld develop"
+echo "  3. Go to http://localhost:8000 (or your portBase), and log in as kiss with password: password"

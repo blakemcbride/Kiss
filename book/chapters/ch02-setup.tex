@@ -35,7 +35,7 @@ cd Kiss
 \noindent
 Alternatively, download a release archive from the project's GitHub page, extract it, and \texttt{cd} into the resulting directory.
 
-This is Kiss itself, with a small example application, and you can run it as it is.  When you begin your own application, make a separate clone for it and run \texttt{./new-app} there.  That turns the clone into an application of yours, in which Kiss is the single file \texttt{libs/Kiss.jar} (Section~\ref{sec:build-kissjar}).
+This is Kiss itself, with a small example application, and you can run it as it is.  To begin your own application, see Section~\ref{sec:setup-new-app}.
 
 \section{Directory Structure}
 \label{sec:setup-directory}
@@ -130,6 +130,51 @@ Kiss ships with a working example application that serves two purposes: it verif
 
 \noindent
 All example services are in \texttt{src/main/backend/services/} and all example screens are in \texttt{src/main/frontend/screens/}.  Study these files as you read through the book --- they are the simplest working examples of each feature.
+
+\section{Starting Your Own Application}
+\label{sec:setup-new-app}
+
+In the Kiss directory, give \texttt{new-app}\index{new-app} the place where the application is to be:
+
+\begin{lstlisting}[style=shell]
+./new-app ~/MyApp
+cd ~/MyApp
+./bld -v develop
+\end{lstlisting}
+
+\noindent
+This creates the directory and puts the example application in it, for you to change into your own.  The application holds only application code.  Kiss is the single file \texttt{libs/Kiss.jar} (Section~\ref{sec:build-kissjar}); there is no Kiss source, manual, or test suite in it.  The Kiss directory is not changed.  Keep it, since it is also what you upgrade your applications from.
+
+If you already have an empty repository for the application, check it out first and give \texttt{new-app} that directory.
+
+Because the application runs from the start, and can be changed while it runs, the easiest way to begin is to copy an example that is close to what you need.
+
+\subsection{What You Need and What Is an Example}
+\label{sec:setup-examples}
+
+When the examples have served their purpose, delete them.  The application needs these:
+
+\begin{longtable}{P{5.5cm}P{5.0cm}}
+\toprule
+\textbf{In \texttt{src/main}} & \textbf{Purpose} \\
+\midrule
+\endhead
+\texttt{backend/KissInit.groovy} & Runs when the application starts. \\
+\texttt{backend/Login.groovy} & Checks user names and passwords. \\
+\texttt{backend/application.ini} & Configuration. \\
+\texttt{backend/CronTasks/crontab} & Schedule of periodic tasks. \\
+\texttt{backend/DB.sqlite} & The example database.  Not needed once you use your own. \\
+\texttt{frontend/*.html}, \texttt{*.js}, \texttt{*.css} & Startup, routes, and the login page.  \texttt{DeviceInformation} is an example. \\
+\texttt{frontend/mobile} & The login page and first screen for small devices. \\
+\texttt{frontend/screens/Framework} & The first screen, with the menu. \\
+\texttt{precompiled/Tasks.java} & The build. \\
+\bottomrule
+\end{longtable}
+
+\noindent
+The user management screen (\texttt{frontend/screens/Users} and \texttt{backend/services/Users.groovy}) is an example that many applications keep.
+
+Everything else is an example only: the other directories in \texttt{frontend/screens}, the other files in \texttt{backend/services}, \texttt{backend/scripts}, \texttt{backend/CronTasks/EveryMinute.groovy}, and \texttt{precompiled/com/mycompany}.  When you delete a screen, also delete its line in \texttt{frontend/routes.js} and its button in \texttt{Framework.html} and \texttt{Framework.js}.
 
 \section{Development URLs}
 \label{sec:setup-urls}

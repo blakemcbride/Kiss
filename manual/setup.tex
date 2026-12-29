@@ -323,6 +323,20 @@ cd Kiss
 
 Once the system is up, you can go to the following address with your browser: @code{http://localhost:8000}
 
+@section Starting Your Own Application
+
+To begin your own application, run the following in the @emph{Kiss} clone:
+
+@example
+./new-app ~/MyApp            (Linux or macOS)
+    or
+new-app \MyApp               (Windows)
+@end example
+
+This creates the directory and puts the example application in it for you to change into
+yours.  All of @emph{Kiss} itself is in one file, @code{libs/Kiss.jar}.  The clone is not
+changed.  Keep it for upgrading your application.  (@xref{updates,Kiss Framework Updates})
+
 @section Documentation
 
 The @emph{Kiss} documentation consists of three parts; this guide,
@@ -551,7 +565,8 @@ Other tasks which may be useful are as follows:
 This task removes all files built but retains files that were downloaded from
 repositories (although @emph{bld} caches those files anyway).
 @item realclean
-This removes all built and downloaded files so the system should be everything
+This removes all built and downloaded files, and the files unpacked from
+@code{Kiss.jar} (except any you have changed), so the system should be everything
 you need to build it without any extraneous files.
 @item javadoc
 This task creates the Javadoc files that end up in @code{work/javadoc}
@@ -661,10 +676,26 @@ In the @emph{Kiss} clone, run
 @end example
 
 It requires @emph{git} or @emph{Subversion}, stops if your application has
-changed files of @emph{Kiss}, and commits nothing.  It leaves your previous
-@code{Tasks.java} as @code{Tasks.java.old}, from which you move your own
-libraries and tasks to the new one.  It is a @emph{bash} script; there is no
-Windows version.
+changed files of @emph{Kiss}, and commits nothing.  It is a @emph{bash} script;
+there is no Windows version.  It does the following:
+
+@itemize @bullet
+@item
+Replaces the source of @emph{Kiss} with @code{libs/Kiss.jar}.
+@item
+Makes a new @code{Tasks.java} with your port, database drivers, and libraries.
+If yours has anything else in it, such as tasks of your own, those lines are
+listed and your previous file is left as @code{Tasks.java.old} for you to move
+them from.
+@item
+Replaces the startup script in @code{index.html}, and the settings it reads, if
+the script is an earlier one of @emph{Kiss}.
+@item
+Removes other files of @emph{Kiss} that an application does not need, such as
+this manual, if you have not changed them.
+@end itemize
+
+It lists whatever it leaves for you to look at.
 
 
 @section What Do I Do With It Now?

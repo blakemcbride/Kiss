@@ -31,7 +31,7 @@ The source directories to configure are:
 \end{longtable}
 
 \noindent
-Library JARs are in the \texttt{libs/} directory.  Add all \texttt{*.jar} files to the project classpath.  Kiss itself is one of them, \texttt{Kiss.jar}; attach \texttt{Kiss-sources.jar}, in the root of the application, as its source to read Kiss and step into it with the debugger.  (If you are working on Kiss itself there is no \texttt{Kiss.jar}.  Add \texttt{src/main/core} as a source root instead.)
+Library JARs are in the \texttt{libs/} directory.  Add all \texttt{*.jar} files to the project classpath.  Kiss itself is one of them, \texttt{Kiss.jar}; to read Kiss and step into it with the debugger, attach \texttt{work/Kiss-sources.jar} of your Kiss clone, which \texttt{upgrade-kiss} makes along with \texttt{Kiss.jar}, as its source.  (If you are working on Kiss itself there is no \texttt{Kiss.jar}.  Add \texttt{src/main/core} as a source root instead.)
 
 \begin{warnbox}
 Do not modify files under \texttt{src/main/frontend/kiss/}.  They are unpacked from \texttt{Kiss.jar} by \texttt{bld}.  Application code goes in \texttt{src/main/backend/} (services) and \texttt{src/main/frontend/} (screens).
