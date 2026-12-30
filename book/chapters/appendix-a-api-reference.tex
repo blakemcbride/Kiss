@@ -315,6 +315,9 @@ Common methods available on all components via \texttt{\$\$('id')}:
 \texttt{getNumberOfRows()} & Row count. \\
 \texttt{clear()} & Remove all rows. \\
 \texttt{destroy()} & Clean up grid. \\
+\texttt{setColumns(cols)} & Replace the columns; the rows stay. \\
+\texttt{setGridOption(\allowbreak name, value)} & Set any AG-Grid option, before or after \texttt{show()}. \\
+\texttt{AGGrid.setDefaults(\allowbreak defaults)} & Theme class, minimum height, and AG-Grid options for every grid. \\
 \texttt{setServerSort(fn)} & Header clicks call \texttt{fn(colId)} instead of sorting; rows never move. Falsy turns it off. \\
 \texttt{setSortIndicators(\allowbreak list)} & Show sort arrows from \texttt{[\{field, asc\}]} in priority order (numbered if more than one); \texttt{null} clears. \\
 \bottomrule

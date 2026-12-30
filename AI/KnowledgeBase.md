@@ -1566,6 +1566,11 @@ For grids showing a capped subset of server rows, where sorting in the browser w
 - Works with ag-grid 30 (`columnApi`) and 32+ (`api.applyColumnState`); `columnApi_()` picks the right one. Note `Column.isSortable()` is absent in 30, so read `getColDef().sortable`.
 - ag-grid 30 columns default to not sortable; grids that never call these methods are unchanged.
 
+### AGGrid Options
+- `grid.setGridOption(name, value)` sets any ag-grid option, before or after `show()`. Never assign to `grid.gridOptions`: ag-grid copies the options at creation and ignores later assignments.
+- `grid.setColumns(columnDefs)` replaces the columns and keeps the rows.
+- `AGGrid.setDefaults({themeClass, minHeight, gridOptions})`, called once before the first grid, sets the theme class, the height of a grid whose div has none (0 = leave it), and ag-grid options for every grid of the application.
+
 ### Design Tokens (`--kiss-ui-*` CSS Custom Properties)
 
 `kiss/Utils.css` declares a `:root { --kiss-ui-bg, --kiss-ui-soft-bg, --kiss-ui-ink, --kiss-ui-muted, --kiss-ui-ring, --kiss-ui-ring-strong, --kiss-ui-accent(-soft), --kiss-ui-success/warning/error(-soft), --kiss-ui-radius, --kiss-ui-shadow(-hover) }` block, and every one of the component-library controls (`panel-card`, `menu-button`, `section-title`, `segmented-control`, `search-input`, `accordion`, `badge-chip`, `avatar`, `toast`) reads its colors/surfaces through `var(--kiss-ui-*)` rather than hardcoding them. Because `kiss/Utils.css` is unconditionally loaded by `bootstrap.js` (`addStylesheet("kiss/Utils.css")`) for every stock Kiss app — before any application CSS runs — these tokens are always defined with sane, fully opaque light-theme defaults. **A brand-new Kiss application that supplies zero application-specific CSS renders every one of these components correctly out of the box**; no application theme file is required to make them legible/opaque. There is no separate `theme/default-theme.css` (or similar) file in the framework itself — all of it lives in `Utils.css`'s own `:root` block. A `kiss/` tree that lacks this block, or lacks `Utils.css` entirely, predates or has drifted from the current component library and needs to be re-synced from the framework source rather than patched locally.

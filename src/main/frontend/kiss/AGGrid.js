@@ -44,6 +44,66 @@ class AGGrid {
         this.disableCtl = false;
         this.rowDoubleClickHandler = null;
         this.selectionChangedHandler = null;
+        this.extraOptions = {};
+    }
+
+    /**
+     * Set what every grid the application creates afterwards starts from.  Call it once, before the first grid is shown.
+     * <br><br>
+     * <code>defaults</code> is an object with any of the following.  What is not given stays as it was.
+     * <br><br>
+     * <table>
+     *     <tr><th align="left" style="padding-right: 60px;">Name</th><th align="left">Description</th></tr>
+     *     <tr><td>    themeClass     </td><td>    the CSS class added to the grid's div (<code>'ag-theme-quartz'</code>)      </td></tr>
+     *     <tr><td>    minHeight     </td><td>    the minimum height, in pixels, given to a grid whose div has no height (400); 0 for none     </td></tr>
+     *     <tr><td>    gridOptions     </td><td>    ag-grid options used for every grid.  They override those of this class.
+     *         <code>defaultColDef</code> is merged with that of this class.      </td></tr>
+     * </table>
+     * <br>
+     * For example, to use one of ag-grid's CSS themes (the page must load ag-grid's <code>ag-grid.css</code> and
+     * <code>ag-theme-balham.css</code>) and to sort only the columns that say <code>sortable: true</code>:
+     * <br><br>
+     * <code>AGGrid.setDefaults({themeClass: 'ag-theme-balham', gridOptions: {theme: 'legacy', defaultColDef: {sortable: false}}});</code>
+     *
+     * @param {object} defaults
+     */
+    static setDefaults(defaults) {
+        Object.assign(AGGrid.defaults, defaults);
+    }
+
+    /**
+     * Set any ag-grid option of this grid.  It may be called before or after <code>show()</code>, although ag-grid
+     * ignores a change to some of its options once the grid is shown (see "Initial" in ag-grid's list of options).
+     * <br><br>
+     * Always use this rather than changing <code>gridOptions</code>, which ag-grid does not look at once the grid is shown.
+     *
+     * @param {string} name the name of the ag-grid option, e.g. <code>'singleClickEdit'</code> or <code>'onCellClicked'</code>
+     * @param {*} value
+     * @returns {AGGrid}
+     */
+    setGridOption(name, value) {
+        this.extraOptions[name] = value;
+        if (this.gridOptions && this.gridOptions.api) {
+            this.gridOptions[name] = value;
+            this.gridOptions.api.setGridOption(name, value);
+        }
+        return this;
+    }
+
+    /**
+     * Replace the grid's columns.  It may be called before or after <code>show()</code>.
+     *
+     * @param {array} columns an ag-grid columnDefs data structure
+     * @returns {AGGrid}
+     */
+    setColumns(columns) {
+        this.columns = columns;
+        if (this.gridInstantiated) {
+            this.setColumnDefs_(this.sortableColumns_());
+            if (this.sortIndicators)
+                this.applySortIndicators_();
+        }
+        return this;
     }
 
     /**
@@ -147,17 +207,22 @@ class AGGrid {
         if (self.keyColumn)
             this.gridOptions.getRowId = data => String(data.data[self.keyColumn]);
 
+        for (const options of [AGGrid.defaults.gridOptions, this.extraOptions]) {
+            const defaultColDef = Object.assign({}, this.gridOptions.defaultColDef, options.defaultColDef);
+            Object.assign(this.gridOptions, options, { defaultColDef: defaultColDef });
+        }
+
         let eGridDiv = document.querySelector('#' + this.id);
         if (!eGridDiv)
             console.log("grid id " + this.id + " does not exist");
         else {
             // Check if container has height set via CSS or inline styles
             const computedStyle = window.getComputedStyle(eGridDiv);
-            if (computedStyle.height === '0px' || computedStyle.height === 'auto') {
-                eGridDiv.style.minHeight = '400px';
+            if (AGGrid.defaults.minHeight && (computedStyle.height === '0px' || computedStyle.height === 'auto')) {
+                eGridDiv.style.minHeight = AGGrid.defaults.minHeight + 'px';
             }
             // Add theme class for styling
-            eGridDiv.classList.add('ag-theme-quartz');
+            eGridDiv.classList.add(AGGrid.defaults.themeClass);
             const api = agGrid.createGrid(eGridDiv, this.gridOptions);
             this.gridInstantiated = true;
             setGridReady(api);
@@ -288,12 +353,12 @@ class AGGrid {
      */
     highlightRows(idx) {
         this.highlightedRows = idx = Utils.assureArray(idx);
-        this.gridOptions.getRowStyle = (params) => {
+        this.setGridOption('getRowStyle', (params) => {
             for (let i=0 ; i < idx.length ; i++)
                 if (params.node.rowIndex === idx[i])
                     return { background: 'lightPink' };
             return null;
-        };
+        });
         this.gridOptions.api.deselectAll();
         this.gridOptions.api.redrawRows();
         return this;
@@ -420,7 +485,7 @@ class AGGrid {
      * @returns {number}
      */
     getNumberOfRows() {
-        return this.gridOptions.api.getModel().getRowCount();
+        return this.gridOptions.api.getDisplayedRowCount();
     }
 
     /**
@@ -545,11 +610,11 @@ class AGGrid {
         this.selectionChangedHandler = fn;
         
         if (this.gridOptions && this.gridOptions.api) {
-            // Grid already created, use setGridOption to update the event handler
-            this.gridOptions.api.setGridOption('onSelectionChanged', fn ? (() => {
+            this.gridOptions.onSelectionChanged = fn ? (() => {
                 if (!self.disableCtl)
                     fn(self.gridOptions.api.getSelectedRows());
-            }) : null);
+            }) : null;
+            this.gridOptions.api.setGridOption('onSelectionChanged', this.gridOptions.onSelectionChanged);
         }
         return this;
     }
@@ -565,11 +630,11 @@ class AGGrid {
         this.rowDoubleClickHandler = fn;
         
         if (this.gridOptions && this.gridOptions.api) {
-            // Grid already created, use setGridOption to update the event handler
-            this.gridOptions.api.setGridOption('onRowDoubleClicked', fn ? (() => {
+            this.gridOptions.onRowDoubleClicked = fn ? (() => {
                 if (!Utils.suspendDepth && !self.disableCtl)
                     fn();
-            }) : null);
+            }) : null;
+            this.gridOptions.api.setGridOption('onRowDoubleClicked', this.gridOptions.onRowDoubleClicked);
         }
         return this;
     }
@@ -580,7 +645,7 @@ class AGGrid {
      * @returns {boolean}
      */
     isEmpty() {
-        return this.gridOptions.api.getModel().getRowCount() === 0;
+        return this.gridOptions.api.getDisplayedRowCount() === 0;
     }
 
     sizeColumnsToFit() {
@@ -913,6 +978,12 @@ class AGGrid {
 // class variables
 AGGrid.SINGLE_SELECTION = 'singleRow';
 AGGrid.MULTI_SELECTION = 'multiRow';
+
+AGGrid.defaults = {             //  see setDefaults()
+    themeClass: 'ag-theme-quartz',
+    minHeight: 400,
+    gridOptions: {}
+};
 
 AGGrid.gridContext = [];        //  An array of arrays.  The outer array represents a stack of contexts.
                                 //  The inner array is an array of grids that'll need to be disposed.

@@ -217,6 +217,45 @@ grid.sizeColumnsToFit();
 grid.resizeColumns();
 \end{lstlisting}
 
+\section{Other AG-Grid Options}
+\label{sec:grid-options}
+
+AG-Grid has many options that \texttt{AGGrid} does not wrap.  Set one with \texttt{setGridOption}\index{setGridOption@\texttt{setGridOption}}, before or after \texttt{show()}:
+
+\begin{lstlisting}[style=javascript]
+grid.setGridOption('singleClickEdit', true);
+grid.setGridOption('onCellClicked', (event) => {
+    openDetail(event.data, event.column.getColId());
+});
+\end{lstlisting}
+
+Do not assign to \texttt{grid.gridOptions}.  AG-Grid copies the options when the grid is created and silently ignores a later assignment.  It also ignores a change to an option its documentation marks ``Initial'' once the grid is shown.
+
+\texttt{grid.setColumns(columnDefs)}\index{setColumns@\texttt{setColumns}} replaces the columns and keeps the rows.
+
+\subsection{Defaults for Every Grid}
+
+\texttt{AGGrid.setDefaults}\index{setDefaults@\texttt{AGGrid.setDefaults}} changes what every grid of the application starts from.  Call it once, before the first grid is shown; \texttt{index.js} is a good place.
+
+\begin{lstlisting}[style=javascript]
+AGGrid.setDefaults({
+    themeClass: 'ag-theme-balham',
+    minHeight: 0,
+    gridOptions: {
+        theme: 'legacy',
+        defaultColDef: {sortable: false}
+    }
+});
+\end{lstlisting}
+
+\begin{itemize}
+  \item \texttt{themeClass} is the CSS class given to the grid's \texttt{div}.  The default is \texttt{ag-theme-quartz}.
+  \item \texttt{minHeight} is the height in pixels given to a grid whose \texttt{div} has none.  The default is 400; 0 turns it off.
+  \item \texttt{gridOptions} are AG-Grid options for every grid.  \texttt{defaultColDef} is merged with the one Kiss uses.
+\end{itemize}
+
+What you leave out stays as it was.  To use one of AG-Grid's CSS themes, as above, set \texttt{theme} to \texttt{'legacy'} and have the page load that theme's CSS file and \texttt{ag-grid.css}, both from the same version of AG-Grid as the JavaScript.  With \texttt{sortable: false} only a column that says \texttt{sortable: true} sorts when its header is clicked; otherwise every column does.
+
 \section{Drag and Drop}
 \label{sec:grid-drag}
 
