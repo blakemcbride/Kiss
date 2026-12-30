@@ -88,6 +88,7 @@ The methods meant to be overridden are these:
 \texttt{usesFrontend} & Whether the application uses the Kiss front end (Section~\ref{sec:build-nofrontend}).  By default, if \texttt{index.html} refers to the \texttt{kiss} directory. \\
 \texttt{usesBackend} & Whether the application has a back end (Section~\ref{sec:build-frontends}).  By default, if there is a \texttt{src/main/backend} directory. \\
 \texttt{warName} & The file name of the WAR in \texttt{work/}.  \texttt{Kiss.war} by default. \\
+\texttt{distName} & The name of what \texttt{dist} makes (Section~\ref{sec:deploy-dist}).  By default, that of the WAR without \texttt{.war}. \\
 \texttt{afterStage} & Called when \texttt{work/exploded} has been filled and before it is packaged or run, for an application that has files to add.  Does nothing by default. \\
 \bottomrule
 \end{longtable}
@@ -295,6 +296,7 @@ If the backend is not running when \texttt{stop-backend} is invoked (for example
 \begin{lstlisting}[style=shell]
 ./bld -v build        # Compile all source code (verbose)
 ./bld war             # Create deployable WAR file
+./bld dist            # Create a zip with Tomcat included
 ./bld javadoc         # Generate JavaDoc documentation
 \end{lstlisting}
 
@@ -467,7 +469,6 @@ Kiss includes several convenience scripts in the project root:
 \texttt{view-log} & Tail the server log (\texttt{tomcat/logs/catalina.out}). \\
 \texttt{upgrade-kiss} & Run in a Kiss clone, put that version of Kiss in an application (Section~\ref{sec:build-upgrade}). \\
 \texttt{new-app} & Run in a Kiss clone, create a new application (Section~\ref{sec:setup-new-app}). \\
-\texttt{build-dist} & Package the application with Tomcat into a distributable zip. \\
 \texttt{shrink} & Minify JavaScript files using UglifyJS. \\
 \texttt{expand} & Restore original (unminified) JavaScript files. \\
 \bottomrule

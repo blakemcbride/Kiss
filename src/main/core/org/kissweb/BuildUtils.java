@@ -27,6 +27,8 @@ package org.kissweb;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 
 import java.io.*;
 import java.lang.reflect.InvocationTargetException;
@@ -1550,6 +1552,46 @@ public class BuildUtils {
         else
             cmd = "jar cf " + jarFile + " -C " + rootDir + " .";
         runWait(false, cmd);
+    }
+
+    /**
+     * Create a zip file of a directory.  The zip file has the directory itself at its top.  Shell scripts
+     * (*.sh) are marked executable, even if the zip file is made on Windows.  An existing zip file is replaced.
+     *
+     * @param dir the directory
+     * @param zipFile name of the zip file
+     */
+    public static void createZip(String dir, String zipFile) {
+        rm(zipFile);
+        Zip.create(dir, zipFile);
+    }
+
+    //  A class of its own so that BuildUtils can be used without commons-compress
+    private static class Zip {
+        static void create(String dir, String zipFile) {
+            final File top = new File(dir);
+            try (ZipArchiveOutputStream out = new ZipArchiveOutputStream(new File(zipFile))) {
+                addToZip(out, top, top.getName());
+            } catch (IOException e) {
+                throw new RuntimeException("error creating " + zipFile + ": " + e.getMessage());
+            }
+        }
+
+        private static void addToZip(ZipArchiveOutputStream out, File file, String name) throws IOException {
+            final boolean isDir = file.isDirectory();
+            final ZipArchiveEntry entry = new ZipArchiveEntry(file, isDir ? name + "/" : name);
+            entry.setUnixMode(isDir ? 040755 : name.endsWith(".sh") ? 0100755 : 0100644);
+            out.putArchiveEntry(entry);
+            if (!isDir)
+                Files.copy(file.toPath(), out);
+            out.closeArchiveEntry();
+            if (isDir) {
+                final File[] files = file.listFiles();
+                if (files != null)
+                    for (File f : files)
+                        addToZip(out, f, name + "/" + f.getName());
+            }
+        }
     }
 
     /**

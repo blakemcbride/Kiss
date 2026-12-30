@@ -33,7 +33,7 @@ ul.mark-bullet {list-style-type: disc}
 <div class="chapter-level-extent" id="System-Setup">
 <div class="nav-panel">
 <p>
-Next: <a href="Orientation.html" accesskey="n" rel="next">Orientation</a>, Previous: <a href="Introduction.html" accesskey="p" rel="prev">Introduction</a>, Up: <a href="index.html" accesskey="u" rel="up">Kiss Getting Started Guide (December 12, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
+Next: <a href="Orientation.html" accesskey="n" rel="next">Orientation</a>, Previous: <a href="Introduction.html" accesskey="p" rel="prev">Introduction</a>, Up: <a href="index.html" accesskey="u" rel="up">Kiss Getting Started Guide (December 30, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
 </div>
 <hr>
 
@@ -108,8 +108,9 @@ h2, h3, h4 {  /* subsection titles */
 <li><a href="#Pre_002drequisites-1" accesskey="5">Pre-requisites</a></li>
 <li><a href="#Download-Kiss-1" accesskey="6">Download Kiss</a></li>
 <li><a href="#Quick-Test" accesskey="7">Quick Test</a></li>
-<li><a href="#Documentation" accesskey="8">Documentation</a></li>
-<li><a href="#Setup-and-Configuration-1" accesskey="9">Setup and Configuration</a></li>
+<li><a href="#Starting-Your-Own-Application" accesskey="8">Starting Your Own Application</a></li>
+<li><a href="#Documentation" accesskey="9">Documentation</a></li>
+<li><a href="#Setup-and-Configuration-1">Setup and Configuration</a></li>
 <li><a href="#Bypassing-Authentication">Bypassing Authentication</a></li>
 <li><a href="#Building-The-System">Building The System</a></li>
 <li><a href="#Kiss-Framework-Updates">Kiss Framework Updates</a></li>
@@ -159,9 +160,9 @@ would quietly fall behind the list the build actually uses, leaving
 <em class="emph">GitHub</em> reporting against versions the system no longer has.  The
 list is therefore generated: everything between the
 <code class="code">BEGIN GENERATED DEPENDENCIES</code> and <code class="code">END GENERATED DEPENDENCIES</code>
-markers is written by the build.  Dependencies are edited in
-<code class="code">buildForeignDependencies()</code> in <code class="code">src/main/precompiled/Tasks.java</code>,
-never in <code class="code">pom.xml</code>.  The rest of <code class="code">pom.xml</code> is maintained by hand.
+markers is written by the build.  Your application&rsquo;s
+dependencies are edited in <code class="code">applicationDependencies()</code> in
+<code class="code">src/main/precompiled/Tasks.java</code>, never in <code class="code">pom.xml</code>.  The rest of <code class="code">pom.xml</code> is maintained by hand.
 </p>
 <p>The <code class="code">build.xml</code> file is also not used by the <em class="emph">Kiss</em> system per se.
 It is an integration with <em class="emph">ant</em> for IDE integration.
@@ -391,8 +392,28 @@ cd Kiss
 <p>Once the system is up, you can go to the following address with your browser: <code class="code">http://localhost:8000</code>
 </p>
 </div>
+<div class="section-level-extent" id="Starting-Your-Own-Application">
+<h3 class="section"><span>2.8 Starting Your Own Application<a class="copiable-link" href="#Starting-Your-Own-Application"> &para;</a></span></h3>
+
+<p>To begin your own application, run the following in the <em class="emph">Kiss</em> clone:
+</p>
+<div class="example">
+<pre class="example-preformatted">./new-app ~/MyApp            (Linux or macOS)
+    or
+new-app \MyApp               (Windows)
+</pre></div>
+
+<p>This creates the directory and puts the example application in it for you to change into
+yours.  All of <em class="emph">Kiss</em> itself is in one file, <code class="code">libs/Kiss.jar</code>.  The clone is not
+changed.  Keep it for upgrading your application.  (See <a class="xref" href="#updates">Kiss Framework Updates</a>)
+</p>
+<p>With <code class="code">--no-frontend</code> before the directory, the application has only a back end,
+and with <code class="code">--no-backend</code> only a front end.
+(See <a class="xref" href="Split-System.html">Split System</a>)
+</p>
+</div>
 <div class="section-level-extent" id="Documentation">
-<h3 class="section"><span>2.8 Documentation<a class="copiable-link" href="#Documentation"> &para;</a></span></h3>
+<h3 class="section"><span>2.9 Documentation<a class="copiable-link" href="#Documentation"> &para;</a></span></h3>
 
 <p>The <em class="emph">Kiss</em> documentation consists of three parts; this guide,
 the detailed back-end API documentation contained in the JavaDocs, and
@@ -431,7 +452,7 @@ file:///my/home/path/kiss/manual/jsdoc/index.html
 
 <a class="anchor" id="Setup-and-Configuration"></a></div>
 <div class="section-level-extent" id="Setup-and-Configuration-1">
-<h3 class="section"><span>2.9 Setup and Configuration<a class="copiable-link" href="#Setup-and-Configuration-1"> &para;</a></span></h3>
+<h3 class="section"><span>2.10 Setup and Configuration<a class="copiable-link" href="#Setup-and-Configuration-1"> &para;</a></span></h3>
 
 <p>The system is configured by the contents of a single file:
 <br><code class="code">src/main/backend/application.ini</code> A reboot of the web server
@@ -499,7 +520,7 @@ may be added to this database.
 </p>
 </div>
 <div class="section-level-extent" id="Bypassing-Authentication">
-<h3 class="section"><span>2.10 Bypassing Authentication<a class="copiable-link" href="#Bypassing-Authentication"> &para;</a></span></h3>
+<h3 class="section"><span>2.11 Bypassing Authentication<a class="copiable-link" href="#Bypassing-Authentication"> &para;</a></span></h3>
 
 <p>On rare occasions, it is necessary to bypass authentication.  In other
 words, one should be able to execute a web service without being logged in.  One
@@ -520,7 +541,7 @@ the combination of <em class="emph">HTTPS</em> and <em class="emph">CORS</em>.
 </p>
 </div>
 <div class="section-level-extent" id="Building-The-System">
-<h3 class="section"><span>2.11 Building The System<a class="copiable-link" href="#Building-The-System"> &para;</a></span></h3>
+<h3 class="section"><span>2.12 Building The System<a class="copiable-link" href="#Building-The-System"> &para;</a></span></h3>
 
 <p>Although the system may be built with the included build system
 (called <em class="emph">bld</em>) <em class="emph">or</em> your favorite IDE, the <em class="emph">bld</em>
@@ -533,8 +554,8 @@ system also includes an <em class="emph">Ant</em> build file (named <em class="e
 that is only used for IDE integration with the included <em class="emph">bld</em>
 system.
 </p>
-<p>The build system included with Kiss is written in Java and is located
-under the <em class="emph">src/main/core/org/kissweb/builder/</em> directory.  This
+<p>The build system included with Kiss is written in Java and is
+part of <em class="emph">Kiss</em>.  This
 build system also includes two driver batch files / shell scripts used
 to build and run the build system.  All that is needed to use this
 system is a Java compiler.  (As a side note - this build system is
@@ -573,8 +594,8 @@ are unneeded.
 <dt><code class="code">libs</code></dt>
 <dd><p>This task is only required if you intend to use your IDE to build the
 remainder of the system.  It installs the required dependencies.  It also
-deletes superseded versions of those dependencies, so changing a version in
-<code class="code">Tasks.java</code> does not leave the old JAR behind where both would land on
+deletes superseded versions of those dependencies, so changing a version
+does not leave the old JAR behind where both would land on
 the class path.  JAR files you supplied yourself are never touched.  Finally,
 it runs the <code class="code">pom</code> task described next.
 </p></dd>
@@ -627,15 +648,17 @@ production system.  It will end up in <em class="emph">work/Kiss.war</em>
 repositories (although <em class="emph">bld</em> caches those files anyway).
 </p></dd>
 <dt><code class="code">realclean</code></dt>
-<dd><p>This removes all built and downloaded files so the system should be everything
+<dd><p>This removes all built and downloaded files, and the files unpacked from
+<code class="code">Kiss.jar</code> (except any you have changed), so the system should be everything
 you need to build it without any extraneous files.
 </p></dd>
 <dt><code class="code">javadoc</code></dt>
 <dd><p>This task creates the Javadoc files that end up in <code class="code">work/javadoc</code>
 </p></dd>
 <dt><code class="code">jar</code></dt>
-<dd><p>This creates a jar file named <code class="code">work/Kiss.jar</code> This is useful when you want to use
-the <em class="emph">Kiss</em> system as a library in another system.
+<dd><p>This creates <code class="code">work/Kiss.jar</code>, which holds all of the <em class="emph">Kiss</em> framework, front end
+included, and <code class="code">work/Kiss-sources.jar</code> for use with a debugger.  <code class="code">Kiss.jar</code> is also useful
+when you want to use the <em class="emph">Kiss</em> system as a library in another system.
 </p></dd>
 <dt><code class="code">kisscmd</code></dt>
 <dd><p>This task creates a command-line JAR that can be used in a non-web, command-line application.
@@ -650,7 +673,7 @@ JAR cannot be used in any web environment.  See <code class="code">src/main/core
 <li><a href="#Using-an-IDE" accesskey="1">Using an IDE</a></li>
 </ul>
 <div class="subsection-level-extent" id="Using-an-IDE">
-<h4 class="subsection"><span>2.11.1 Using an IDE<a class="copiable-link" href="#Using-an-IDE"> &para;</a></span></h4>
+<h4 class="subsection"><span>2.12.1 Using an IDE<a class="copiable-link" href="#Using-an-IDE"> &para;</a></span></h4>
 
 <p>Most IDEs can be used to develop and debug the application.  There are two
 ways to do this as follows:
@@ -682,32 +705,34 @@ IDE.  Instructions for setting up some of the IDEs are located under the
 <a class="anchor" id="updates"></a></div>
 </div>
 <div class="section-level-extent" id="Kiss-Framework-Updates">
-<h3 class="section"><span>2.12 Kiss Framework Updates<a class="copiable-link" href="#Kiss-Framework-Updates"> &para;</a></span></h3>
+<h3 class="section"><span>2.13 Kiss Framework Updates<a class="copiable-link" href="#Kiss-Framework-Updates"> &para;</a></span></h3>
 
 <p>The <em class="emph">Kiss</em> framework is continually enhanced.  
 <em class="emph">Kiss</em> includes a mechanism to upgrade your application that will work well if you follow certain rules.
 </p>
-<p>Certain portions of the <em class="emph">Kiss</em> directory hierarchy are intended to be core parts of <em class="emph">Kiss</em> and untouched by the developer.
-(Of course, you can change anything you like; it is just that your ability to perform an update to the <em class="emph">Kiss</em> system will be hampered.)
-If you have changes needed to the core of the system, my suggestion is to send me the changes so I can incorporate that additional functionality into the system for everyone.
-Otherwise, it will be increasingly difficult for you to receive additions made to the core of the system.
-</p>
-<p>The following directories (along with their sub-directories) are not intended to be changed:
+<p>An application contains <em class="emph">Kiss</em> as a single file, <code class="code">libs/Kiss.jar</code>.
+Upgrading replaces that file.  The parts of <em class="emph">Kiss</em> that must be on
+disk, such as the front-end framework, are unpacked from it by
+<em class="emph">bld</em> and are not kept under version control:
 </p>
 <ul class="itemize mark-bullet">
-<li>src/main/core
-</li><li>src/main/frontend/kiss
-</li><li>the scripts located in the root of the <em class="emph">Kiss</em> system
+<li><code class="code">src/main/frontend/kiss</code>
+</li><li>the files of <em class="emph">Kiss</em> in <code class="code">src/main/frontend/lib</code>
+</li><li><code class="code">AI/KnowledgeBase.md</code>
 </li></ul>
 
+<p>Do not change these files in your application.  If you have changes
+needed to the core of the system, my suggestion is to send me the
+changes so I can incorporate that additional functionality into the
+system for everyone.
+</p>
 <p>The process of upgrading your application is as follows:
 </p>
 <ol class="enumerate">
-<li> Back up your existing application.
-</li><li> In your application, make a note of the last entry in the file named <code class="code">KissChangeLog.txt</code>.
-</li><li> Create or update an untouched, virgin clone of the <em class="emph">Kiss</em> system in another directory using 
+<li> Commit or back up your existing application.
+</li><li> Create or update a clone of the <em class="emph">Kiss</em> system in another directory using
 <code class="code">git clone</code> or <code class="code">git pull</code>.
-</li><li> While remaining in the virgin <em class="emph">Kiss</em> clone directory (and not your application directory),
+</li><li> While remaining in the <em class="emph">Kiss</em> clone directory (and not your application directory),
 run the following command:  
 
 <div class="example">
@@ -716,38 +741,45 @@ run the following command:
 <code class="code">upgrade-kiss &lt;path-to-your-application&gt;</code>       (Windows)
 </pre></div>
 
-</li><li> Look at the file named <code class="code">KissChangeLog.txt</code> in your application
-directory noting the new entries.  These new entries will describe
-what has changed in the system and what, if any, additional steps may
-be required to upgrade your system.
+</li><li> Look at the file named <code class="code">Changes.txt</code> in the <em class="emph">Kiss</em> clone.  It
+describes what has changed and what, if any, additional steps may
+be required.
+</li><li> Run <em class="emph">bld</em> in your application.  It tells you if the script in your
+<code class="code">index.html</code> must be replaced.
 
 </li></ol>
 
-<p><strong class="strong">Caveat</strong>
+<p><strong class="strong">Applications that contain the Kiss source</strong>
 </p>
-<p>While this upgrade process upgrades the majority of the system, there
-are a few files that are not auto-updated to be sure not to clobber
-possible application-specific code that may have been added.
-Therefore, the following files will need to be manually verified.
+<p>An application that has its own <code class="code">src/main/core</code> must be converted once.
+In the <em class="emph">Kiss</em> clone, run
+</p>
+<div class="example">
+<pre class="example-preformatted"><code class="code">./convert-to-jar &lt;path-to-your-application&gt;</code>
+</pre></div>
+
+<p>It requires <em class="emph">git</em> or <em class="emph">Subversion</em>, stops if your application has
+changed files of <em class="emph">Kiss</em>, and commits nothing.  It is a <em class="emph">bash</em> script;
+there is no Windows version.  It does the following:
 </p>
 <ul class="itemize mark-bullet">
-<li><code class="code">src/main/precompiled/Tasks.java</code>
+<li>Replaces the source of <em class="emph">Kiss</em> with <code class="code">libs/Kiss.jar</code>.
+</li><li>Makes a new <code class="code">Tasks.java</code> with your port, database drivers, and libraries.
+If yours has anything else in it, such as tasks of your own, those lines are
+listed and your previous file is left as <code class="code">Tasks.java.old</code> for you to move
+them from.
+</li><li>Replaces the startup script in <code class="code">index.html</code>, and the settings it reads, if
+the script is an earlier one of <em class="emph">Kiss</em>.
+</li><li>Removes other files of <em class="emph">Kiss</em> that an application does not need, such as
+this manual, if you have not changed them.
+</li></ul>
 
-<p>This file is left untouched by the upgrade process.  You may have
-custom tasks or modified existing tasks.  Be sure to check
-<code class="code">buildForeignDependencies()</code>.
-</p></li><li><code class="code">libs</code>
-
-<p>The upgrade process installs new or updated JAR files that are part of
-the <em class="emph">Kiss</em> system.  Superseded versions of those files are removed
-automatically, so there is nothing to clean up by hand.  JAR files you
-added yourself are left alone, and remain your responsibility.
-</p></li></ul>
-
+<p>It lists whatever it leaves for you to look at.
+</p>
 
 </div>
 <div class="section-level-extent" id="What-Do-I-Do-With-It-Now_003f">
-<h3 class="section"><span>2.13 What Do I Do With It Now?<a class="copiable-link" href="#What-Do-I-Do-With-It-Now_003f"> &para;</a></span></h3>
+<h3 class="section"><span>2.14 What Do I Do With It Now?<a class="copiable-link" href="#What-Do-I-Do-With-It-Now_003f"> &para;</a></span></h3>
 
 <p>What you have at this point is the beginnings of your new application.
 <em class="emph">Kiss</em> is provided as a running and deployable system.  It is
@@ -770,7 +802,7 @@ Framework</em>, available on Amazon.
 <hr>
 <div class="nav-panel">
 <p>
-Next: <a href="Orientation.html">Orientation</a>, Previous: <a href="Introduction.html">Introduction</a>, Up: <a href="index.html">Kiss Getting Started Guide (December 12, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
+Next: <a href="Orientation.html">Orientation</a>, Previous: <a href="Introduction.html">Introduction</a>, Up: <a href="index.html">Kiss Getting Started Guide (December 30, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
 </div>
 
 

@@ -143,3 +143,8 @@ Kiss change log
   Kiss front ends in one WAR, by overriding frontendDirectories() in Tasks.java. convert-to-jar
   recognizes such applications. See "Several Front Ends in One Project" in the book.
 - upgrade-kiss no longer adds build.xml to an application that does not have it.
+
+- "bld dist" makes a zip file of the application with Tomcat and start and stop scripts, for a
+  computer that has only Java. It replaces the build-dist script, which no longer worked because it
+  used port 8080, and packaged the development version. Delete build-dist from existing
+  applications. See "A Distribution That Needs Only Java" in the deployment chapter of the book.

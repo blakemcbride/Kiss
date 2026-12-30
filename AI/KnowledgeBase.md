@@ -225,6 +225,8 @@ class ServiceName {
   (`Tasks.removeDeployedWar()`) before starting tomcat: development always runs
   from the exploded tree.
 - `./bld war` - Create WAR file for deployment
+- `./bld dist` - Create `work/<distName()>.zip`: a new Tomcat with the production WAR and start/stop scripts for Linux,
+  macOS, and Windows; the user needs only Java. It uses the back-end port (`-bp`/`-sp` override it)
 - `./bld -v unit-tests` - Build `work/KissUnitTest.jar`, a self-contained JUnit 5 console-launcher jar
   (Kiss core + precompiled + test classes + JUnit + Log4j + jakarta.servlet-api + the PostgreSQL and SQLite JDBC drivers, all unpacked and
   re-jarred together with a `Main-Class: org.junit.platform.console.ConsoleLauncher` manifest). There is
@@ -278,6 +280,7 @@ use it get the override. Other methods to override in `Tasks`:
 | `usesFrontend()` | true if the `index.html` of a front-end directory refers to `kiss/`; if false (also when there is no `index.html`) the Kiss front end is not unpacked, `develop` runs only the back end, and `start-frontend`/`stop-frontend` do nothing. Other files in `src/main/frontend` are still in the WAR |
 | `usesBackend()` | true if there is a `src/main/backend` directory; if false the application is only a front end (see "Several Front Ends on One Back End") |
 | `warName()` | `Kiss.war` |
+| `distName()` | `warName()` without `.war`; the name of the zip file `dist` makes, and of the directory in it |
 | `afterStage(dir)` | nothing; called when `work/exploded` has been filled |
 
 `BuildUtils.build(args, Class, libs)` still runs static task methods; `build(args, Object, libs)`

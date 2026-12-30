@@ -303,6 +303,16 @@ public class KissTasks {
     }
 
     /**
+     * The name of what the <code>dist</code> task makes: the zip file, without its extension, and the
+     * directory in it.  By default, that of the war file.
+     *
+     * @return the name
+     */
+    protected String distName() {
+        return warName().replaceAll("\\.war$", "");
+    }
+
+    /**
      * Called when the system has been built into a directory, for an application that has something to add.
      *
      * @param dir the directory, {@link #explodedDir}
@@ -377,6 +387,8 @@ public class KissTasks {
             println("stop-frontend            stop the background frontend");
         println("build                    build the entire system but don't run it");
         println("war                      create deployable war file");
+        if (backend)
+            println("dist                     create a zip file of the application and Tomcat that needs only Java to run");
 
         println("");
         println("clean                    remove all compiled files");
@@ -716,6 +728,20 @@ public class KissTasks {
             for (String name : new String[]{prefix + "index.html", prefix + "SystemInfo.js"})
                 if (exists(FRONTEND + "/" + name))
                     copyForce(FRONTEND + "/" + name, explodedDir + "/" + name);
+    }
+
+    /**
+     * Create a zip file that has the application, Tomcat, and scripts to start and stop them, for running the
+     * application on a computer that has only Java.  It is named by {@link #distName()} and uses the
+     * application's back-end port.
+     */
+    public void dist() {
+        if (noBackend())
+            return;
+        war();
+        final String zipFile = BUILDDIR + "/" + distName() + ".zip";
+        createDistribution(tomcatVer, BUILDDIR + "/" + warName(), distName(), zipFile);
+        println("Created " + zipFile + ".  The application will be at http://localhost:" + backendPort);
     }
 
     private void deployWar() {

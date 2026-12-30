@@ -135,6 +135,7 @@ public class Tasks extends KissTasks {
 | `testDependencies` | JUnit |
 | `applicationDependencies`, `applicationLocalDependencies` | none |
 | `warName` | `Kiss.war` |
+| `distName` | `warName` without `.war` |
 | `afterStage(dir)` | nothing; runs after `work/exploded` is filled |
 | any task | the standard one; call `super.war()` to extend |
 

@@ -212,13 +212,8 @@ public class KissBuildUtils {
      * @param tomcatVersion the full Tomcat version, e.g. "11.0.12"
      */
     public static void installTomcat(String tomcatVersion) {
-        final String tomcatTarFile = "apache-tomcat-" + tomcatVersion + ".tar.gz";
-        final String tomcatMajorVersion = tomcatVersion.substring(0, tomcatVersion.indexOf('.'));
-        if (!exists("tomcat/bin/startup.sh")) {
-            download(tomcatTarFile, ".", "https://archive.apache.org/dist/tomcat/tomcat-" + tomcatMajorVersion + "/v" + tomcatVersion + "/bin/" + tomcatTarFile);
-            gunzip(tomcatTarFile, "tomcat", 1);
-            rmTree("tomcat/webapps/ROOT");
-        }
+        if (!exists("tomcat/bin/startup.sh"))
+            unpackTomcat(tomcatVersion, "tomcat");
         // Always re-stamp server.xml with the current backendPort / shutdownPort
         // so the options take effect on each bld invocation.
         rewriteServerXmlPorts();
@@ -280,6 +275,159 @@ public class KissBuildUtils {
          */
     }
 
+    private static void unpackTomcat(String tomcatVersion, String dir) {
+        final String tomcatTarFile = "apache-tomcat-" + tomcatVersion + ".tar.gz";
+        final String tomcatMajorVersion = tomcatVersion.substring(0, tomcatVersion.indexOf('.'));
+        download(tomcatTarFile, ".", "https://archive.apache.org/dist/tomcat/tomcat-" + tomcatMajorVersion + "/v" + tomcatVersion + "/bin/" + tomcatTarFile);
+        gunzip(tomcatTarFile, dir, 1);
+        rmTree(dir + "/webapps/ROOT");
+    }
+
+    /**
+     * Make a zip file that has an application, a Tomcat to run it, and scripts to start and stop it.  It
+     * runs on Linux, macOS, and Windows, and needs only Java.  The Tomcat is a new one, not the one used for
+     * development, and it uses {@link #backendPort} and {@link #shutdownPort}.
+     *
+     * @param tomcatVersion the version of Tomcat
+     * @param warFile the application
+     * @param name the name of the directory in the zip file
+     * @param zipFile the zip file to make
+     */
+    public static void createDistribution(String tomcatVersion, String warFile, String name, String zipFile) {
+        final String top = "work/dist";
+        final String dir = top + "/" + name;
+        final String tomcat = dir + "/tomcat";
+        rmTree(top);
+        unpackTomcat(tomcatVersion, tomcat);
+        for (String app : new String[]{"docs", "examples", "host-manager", "manager"})
+            rmTree(tomcat + "/webapps/" + app);
+        rewriteServerXmlPorts(tomcat);
+        copy(warFile, tomcat + "/webapps/ROOT.war");
+        writeScript(dir + "/start.sh", START_SH);
+        writeScript(dir + "/stop.sh", STOP_SH);
+        writeScript(dir + "/start.bat", START_BAT);
+        writeScript(dir + "/stop.bat", STOP_BAT);
+        createZip(dir, zipFile);
+        rmTree(top);
+    }
+
+    private static void writeScript(String file, String text) {
+        text = text.replace("@PORT@", backendPort);
+        if (file.endsWith(".bat"))
+            text = text.replace("\n", "\r\n");
+        writeToFile(file, text);
+    }
+
+    private static final String START_SH = """
+            #!/usr/bin/env bash
+            cd "$(dirname "$0")" || exit 1
+
+            if [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+                JAVA="$JAVA_HOME/bin/java"
+            else
+                unset JAVA_HOME
+                JAVA=java
+            fi
+            unset JRE_HOME
+            JAVA_VER=$("$JAVA" -version 2>&1 | sed -n 's/.* version "\\([0-9]*\\).*/\\1/p' | head -1)
+            if [ -z "$JAVA_VER" ] || [ "$JAVA_VER" -lt 17 ]; then
+                echo "This application requires Java 17 or later."
+                exit 1
+            fi
+
+            listening() {
+                (exec 3<>/dev/tcp/localhost/@PORT@) 2>/dev/null
+            }
+
+            export CATALINA_HOME="$PWD/tomcat"
+            export CATALINA_BASE="$CATALINA_HOME"
+            export CATALINA_PID="$CATALINA_HOME/bin/catalina.pid"
+            if [ -s "$CATALINA_PID" ] && kill -0 "$(cat "$CATALINA_PID")" 2>/dev/null; then
+                echo "The application is already running at http://localhost:@PORT@"
+                exit 0
+            fi
+            if listening; then
+                echo "Another program is using port @PORT@."
+                exit 1
+            fi
+
+            echo "Starting the application..."
+            tomcat/bin/catalina.sh start >/dev/null 2>&1
+            for i in $(seq 1 60); do
+                if listening; then
+                    echo "The application is running at http://localhost:@PORT@"
+                    echo "Run ./stop.sh to shut it down."
+                    if command -v xdg-open >/dev/null; then
+                        xdg-open http://localhost:@PORT@ >/dev/null 2>&1 &
+                    elif command -v open >/dev/null; then
+                        open http://localhost:@PORT@
+                    fi
+                    exit 0
+                fi
+                sleep 1
+            done
+            echo "The application did not start.  See tomcat/logs/catalina.out"
+            exit 1
+            """;
+
+    private static final String STOP_SH = """
+            #!/usr/bin/env bash
+            cd "$(dirname "$0")" || exit 1
+            export CATALINA_HOME="$PWD/tomcat"
+            export CATALINA_BASE="$CATALINA_HOME"
+            export CATALINA_PID="$CATALINA_HOME/bin/catalina.pid"
+            if tomcat/bin/catalina.sh stop >/dev/null 2>&1; then
+                echo "The application has been stopped."
+            else
+                echo "The application is not running."
+            fi
+            """;
+
+    //  Tomcat's scripts for Windows do not look for Java on the PATH
+    private static final String FIND_JAVA_BAT = """
+            @echo off
+            setlocal
+            cd /d "%~dp0"
+            set "JRE_HOME="
+            if defined JAVA_HOME if exist "%JAVA_HOME%\\bin\\java.exe" set "JRE_HOME=%JAVA_HOME%"
+            if not defined JRE_HOME for /f "tokens=1,* delims== " %%a in ('java -XshowSettings:properties -version 2^>^&1 ^| findstr /c:"java.home ="') do set "JRE_HOME=%%b"
+            if not defined JRE_HOME (
+                echo This application requires Java 17 or later.
+                pause
+                exit /b 1
+            )
+            set "JAVA_HOME="
+            set "CATALINA_HOME=%~dp0tomcat"
+            set "CATALINA_BASE=%CATALINA_HOME%"
+            """;
+
+    private static final String START_BAT = FIND_JAVA_BAT + """
+            echo Starting the application...
+            call "%CATALINA_HOME%\\bin\\startup.bat"
+            set TRIES=0
+            :wait
+            curl -s -o nul http://localhost:@PORT@
+            if not errorlevel 1 goto running
+            set /a TRIES+=1
+            if %TRIES% geq 60 goto failed
+            ping -n 2 127.0.0.1 >nul
+            goto wait
+            :running
+            echo The application is running at http://localhost:@PORT@
+            echo Run stop.bat to shut it down.
+            start "" http://localhost:@PORT@
+            exit /b 0
+            :failed
+            echo The application did not start.  See tomcat\\logs
+            pause
+            exit /b 1
+            """;
+
+    private static final String STOP_BAT = FIND_JAVA_BAT + """
+            call "%CATALINA_HOME%\\bin\\shutdown.bat"
+            echo The application has been stopped.
+            """;
+
     /**
      * Edit <code>tomcat/conf/server.xml</code> in place so the
      * <code>&lt;Server&gt;</code> shutdown port and the HTTP/1.1
@@ -294,7 +442,11 @@ public class KissBuildUtils {
      * application's ports.
      */
     public static void rewriteServerXmlPorts() {
-        java.nio.file.Path p = java.nio.file.Paths.get("tomcat/conf/server.xml");
+        rewriteServerXmlPorts("tomcat");
+    }
+
+    private static void rewriteServerXmlPorts(String tomcatDir) {
+        java.nio.file.Path p = java.nio.file.Paths.get(tomcatDir + "/conf/server.xml");
         if (!java.nio.file.Files.exists(p))
             return;   // tomcat not yet installed; installTomcat runs again later
         try {

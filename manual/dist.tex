@@ -58,29 +58,16 @@ embedded Tomcat server.
 
 @section Building the Distribution
 
-@subsection Step 1: Build the Application
-
 @example
-./bld build              [Linux / macOS]
+./bld dist               [Linux / macOS]
     or
-bld build                [Windows]
+bld dist                 [Windows]
 @end example
 
-This compiles the application and deploys it to the embedded Tomcat
-server.
-
-@subsection Step 2: Create the Distribution
-
-Run the distribution build script from the project root, passing the
-desired distribution name as an argument:
-
-@example
-./build-dist MyApp
-@end example
-
-This creates @file{work/MyApp.zip} ready for distribution to end users.
-The name argument determines both the zip filename and the directory
-name inside the zip.
+This builds the application and creates @file{work/Kiss.zip}, ready for
+distribution to end users.  To give it another name, override
+@code{distName()} in @file{Tasks.java}.  The name is that of both the zip
+file and the directory inside it.
 
 @section What the Distribution Contains
 
@@ -96,7 +83,7 @@ Launcher script for Windows.
 Shutdown script for Windows.
 @item tomcat/
 The embedded Tomcat server with the application pre-deployed in
-@file{tomcat/webapps/ROOT/}.
+@file{tomcat/webapps/ROOT.war}.
 @end table
 
 @section End User Instructions
@@ -116,7 +103,9 @@ start.bat                [Windows]
 @end example
 
 @item
-The default web browser will open to @code{http://localhost:8080}.
+The default web browser will open to @code{http://localhost:8001}, which
+is the port of the application's back end (@code{portBase} + 1 in
+@file{Tasks.java}).
 @item
 To shut down the application, run:
 
@@ -141,7 +130,7 @@ stop.bat                 [Windows]
 @tab No
 @tab Yes
 @item Distribution size
-@tab ~30 MB
+@tab ~65 MB
 @tab ~150 MB+ per OS
 @item Requires Java
 @tab Yes

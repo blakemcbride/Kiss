@@ -32,7 +32,7 @@ span:hover a.copiable-link {visibility: visible}
 <div class="chapter-level-extent" id="Split-System">
 <div class="nav-panel">
 <p>
-Next: <a href="Browser-Distribution.html" accesskey="n" rel="next">Browser-Based Distribution</a>, Previous: <a href="External-Integrations.html" accesskey="p" rel="prev">External Integrations</a>, Up: <a href="index.html" accesskey="u" rel="up">Kiss Getting Started Guide (December 12, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
+Next: <a href="Browser-Distribution.html" accesskey="n" rel="next">Browser-Based Distribution</a>, Previous: <a href="External-Integrations.html" accesskey="p" rel="prev">External Integrations</a>, Up: <a href="index.html" accesskey="u" rel="up">Kiss Getting Started Guide (December 30, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
 </div>
 <hr>
 
@@ -115,7 +115,6 @@ ability to split the front-end and back-end.
 <h3 class="section"><span>10.1 Back-end-only System<a class="copiable-link" href="#Back_002dend_002donly-System"> &para;</a></span></h3>
 
 <p>A back-end-only system is a complete system minus the front-end portion of the system.
-The git repo is also deleted since it is meaningless in this scenario.
 </p>
 <ul class="mini-toc">
 <li><a href="#Creating" accesskey="1">Creating</a></li>
@@ -126,43 +125,36 @@ The git repo is also deleted since it is meaningless in this scenario.
 <div class="subsection-level-extent" id="Creating">
 <h4 class="subsection"><span>10.1.1 Creating<a class="copiable-link" href="#Creating"> &para;</a></span></h4>
 
-<p>In order to create a back-end-only system you start with a complete
-<em class="emph">Kiss</em> system cleanly checked out and delete the front-end
-portion.  That leaves you with a back-end-only system.  However, before
-doing that, you must install the third-party libraries.  The following
-commands will accomplish this whole process.
+<p>Run the following in the <em class="emph">Kiss</em> clone:
 </p>
 <div class="example">
-<pre class="example-preformatted">./bld libs                   (Linux or macOS)
-./remove-frontend remove
+<pre class="example-preformatted">./new-app --no-frontend ~/MyApp     (Linux or macOS)
     or
-bld libs                     (Windows)
-remove-frontend remove
+new-app --no-frontend \MyApp        (Windows)
 </pre></div>
 
-<p>Once these commands have been run, what you have left is a back-end-only system.  The git 
-repository it came in will have been deleted as well as the front-end portion of the system.
-The procedure for developing, deploying, and upgrading the system will be slightly modified as 
-described herein.
+<p>In an existing application, delete <code class="code">src/main/frontend</code>.  If you want
+Tomcat to show a page of your own, keep an <code class="code">index.html</code> that does not
+refer to the <code class="code">kiss</code> directory.  <em class="emph">bld</em> sees from that file, or from
+its absence, that the application does not use the <em class="emph">Kiss</em> front end.
 </p>
 
 </div>
 <div class="subsection-level-extent" id="Developing-2">
 <h4 class="subsection"><span>10.1.2 Developing<a class="copiable-link" href="#Developing-2"> &para;</a></span></h4>
 
-<p>The main difference between developing on a back-end-only system vs. a 
-whole system is just that the command used to start the back-end is
-slightly different.  The locations of all the back-end pieces are
-the same.  Once running, the system may be modified while running just
-the same.
+<p>The locations of all the back-end pieces are the same as in a whole system.
+Once running, the system may be modified while running just the same.
 </p>
 <p>Use the following command to build and run the back-end:
 </p><div class="example">
-<pre class="example-preformatted">./bld develop-backend         (Linux or macOS)
+<pre class="example-preformatted">./bld develop         (Linux or macOS)
      or
-bld develop-backend           (Windows)
+bld develop           (Windows)
 </pre></div>
 
+<p>It starts only the back-end, and shows its address.
+</p>
 <p>Viewing the server log is done in the same way as before.
 </p>
 
@@ -178,8 +170,7 @@ they will be treated as two separate systems by the server.
 <div class="subsection-level-extent" id="Upgrading">
 <h4 class="subsection"><span>10.1.4 Upgrading<a class="copiable-link" href="#Upgrading"> &para;</a></span></h4>
 
-<p>Upgrading a back-end-only project is done the same way as upgrading a full system except that after the upgrade, you&rsquo;ll need to run the 
-<code class="code">remove-frontend</code> script again. See <a class="xref" href="System-Setup.html#updates">System Updates</a>
+<p>Upgrading a back-end-only project is done the same way as upgrading a full system.  See <a class="xref" href="System-Setup.html#updates">System Updates</a>
 </p>
 </div>
 </div>
@@ -187,7 +178,7 @@ they will be treated as two separate systems by the server.
 <h3 class="section"><span>10.2 Front-end-only System<a class="copiable-link" href="#Front_002dend_002donly-System"> &para;</a></span></h3>
 
 <p>A front-end-only system is a complete system minus the back-end portion of the system.
-The git repo is also deleted since it is meaningless in this scenario.
+It uses the back-end of another system.  Several of them can use the same back-end.
 </p>
 <ul class="mini-toc">
 <li><a href="#Creating-1" accesskey="1">Creating</a></li>
@@ -198,65 +189,62 @@ The git repo is also deleted since it is meaningless in this scenario.
 <div class="subsection-level-extent" id="Creating-1">
 <h4 class="subsection"><span>10.2.1 Creating<a class="copiable-link" href="#Creating-1"> &para;</a></span></h4>
 
-<p>In order to create a front-end-only system you start with a complete
-<em class="emph">Kiss</em> system cleanly checked out and delete the back-end
-portion.  That leaves you with a front-end-only system.  However, before
-doing that, you must install the third-party libraries.  The following
-commands will accomplish this whole process.
+<p>Run the following in the <em class="emph">Kiss</em> clone, once for each front-end:
 </p>
 <div class="example">
-<pre class="example-preformatted">./bld libs                   (Linux or macOS)
-./remove-backend remove
+<pre class="example-preformatted">./new-app --no-backend ~/MyFrontend     (Linux or macOS)
     or
-bld libs                     (Windows)
-remove-backend remove
+new-app --no-backend \MyFrontend        (Windows)
 </pre></div>
 
-<p>Once these command have been run, what you have left is a front-end-only system.  The git 
-repository it came in will have been deleted as well as the back-end portion of the system.
-The procedure for developing, deploying, and upgrading the system will be slightly modified as 
-described herein.
+<p>Each is a system of its own.  <em class="emph">bld</em> sees from the absence of
+<code class="code">src/main/backend</code> that it has no back-end.
 </p>
-
 </div>
 <div class="subsection-level-extent" id="Developing-3">
 <h4 class="subsection"><span>10.2.2 Developing<a class="copiable-link" href="#Developing-3"> &para;</a></span></h4>
 
-<p>Before running the front-end, you should start the back-end as described above.
-</p>
-<p>There are no steps required to edit front-end files.  However, you must serve them.  This can be accomplished with the following command:
+<p>Give each front-end its own <code class="code">portBase</code> in
+<code class="code">src/main/precompiled/Tasks.java</code>, and set
+<code class="code">SystemInfo.developmentBackendUrl</code> in
+<code class="code">src/main/frontend/SystemInfo.js</code> to the address of the back-end.
+Start the back-end, and then the front-end:
 </p>
 <div class="example">
-<pre class="example-preformatted">./serve          (Linux or macOS)
-    or
-serve            (Windows)
+<pre class="example-preformatted">./bld develop         (Linux or macOS)
+     or
+bld develop           (Windows)
 </pre></div>
 
-<p>Presuming the back-end is running, you can access the running system at <code class="code">http://localhost:8000</code>
-</p>
-<p>As before, you can edit front-end files while the system is running.
+<p>It shows the address to browse to.  As before, you can edit front-end files
+while the system is running.
 </p>
 </div>
 <div class="subsection-level-extent" id="Deploying-1">
 <h4 class="subsection"><span>10.2.3 Deploying<a class="copiable-link" href="#Deploying-1"> &para;</a></span></h4>
 
-<p>The front-end must be distributed as a separate <em class="emph">war</em> file named <em class="emph">frontend.war</em>.  
-This file can be created with the following command:
+<p>Set <code class="code">SystemInfo.backendUrl</code> in <code class="code">src/main/frontend/SystemInfo.js</code> to
+the address of the back-end in production.  Then create the <em class="emph">war</em> file:
 </p>
 <div class="example">
-<pre class="example-preformatted">./make-frontend         (Linux or macOS)
+<pre class="example-preformatted">./bld war         (Linux or macOS)
      or
-make-frontend           (Windows)
+bld war           (Windows)
 </pre></div>
 
-<p>From your server&rsquo;s perspective, the front-end and back-end are two different systems.
+<p>It is in the <code class="code">work</code> directory.  Its name is set by <code class="code">warName</code> in
+<code class="code">Tasks.java</code>.
+</p>
+<p>From your server&rsquo;s perspective, the front-end and back-end are two different
+systems.  If a front-end is not at the same address as the back-end, add its
+address to <code class="code">cors.allowed.origins</code> in the back-end&rsquo;s
+<code class="code">src/main/WEB-INF/web-secure.xml</code>.
 </p>
 </div>
 <div class="subsection-level-extent" id="Upgrading-1">
 <h4 class="subsection"><span>10.2.4 Upgrading<a class="copiable-link" href="#Upgrading-1"> &para;</a></span></h4>
 
-<p>Upgrading a front-end-only project is done the same way as upgrading a full system except that after the upgrade, you&rsquo;ll need to run the 
-<code class="code">remove-backend</code> script again. See <a class="xref" href="System-Setup.html#updates">System Updates</a>
+<p>Upgrading a front-end-only project is done the same way as upgrading a full system.  See <a class="xref" href="System-Setup.html#updates">System Updates</a>
 </p>
 
 
@@ -266,7 +254,7 @@ make-frontend           (Windows)
 <hr>
 <div class="nav-panel">
 <p>
-Next: <a href="Browser-Distribution.html">Browser-Based Distribution</a>, Previous: <a href="External-Integrations.html">External Integrations</a>, Up: <a href="index.html">Kiss Getting Started Guide (December 12, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
+Next: <a href="Browser-Distribution.html">Browser-Based Distribution</a>, Previous: <a href="External-Integrations.html">External Integrations</a>, Up: <a href="index.html">Kiss Getting Started Guide (December 30, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
 </div>
 
 

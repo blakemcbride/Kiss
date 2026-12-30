@@ -96,6 +96,44 @@ The WAR filename becomes the application's URL context path.  Tomcat takes the d
 To deploy as the root application (no path segment in the URL), rename the WAR to \texttt{ROOT.war} or configure the Tomcat context path explicitly.
 \end{notebox}
 
+\section{A Distribution That Needs Only Java}
+\label{sec:deploy-dist}
+
+An application can also be given to someone who has no servlet container and does not want to install one.  The \texttt{dist}\index{dist task}\index{distribution} task makes a zip file that has the application and a Tomcat to run it:
+
+\begin{lstlisting}[style=shell]
+./bld dist
+\end{lstlisting}
+
+\noindent
+It builds the WAR and creates \texttt{work/Kiss.zip}, which contains one directory:
+
+\begin{lstlisting}[style=ini]
+Kiss
+  start.sh, stop.sh       # For Linux and macOS
+  start.bat, stop.bat     # For Windows
+  tomcat/                 # With the WAR as webapps/ROOT.war
+\end{lstlisting}
+
+\noindent
+The same file works on Linux, macOS, and Windows, and can be made on any of them.  The user needs Java 17 or later, unzips the file, and runs \texttt{start.sh} or \texttt{start.bat}, which starts Tomcat, waits until the application is ready, and opens it in the browser.
+
+The name comes from \texttt{warName()} in \texttt{Tasks.java}.  To use another, override \texttt{distName()}:
+
+\begin{lstlisting}[style=java]
+@Override
+protected String distName() {
+    return "Payroll";      // work/Payroll.zip
+}
+\end{lstlisting}
+
+\noindent
+The application runs on its back-end port, \texttt{portBase}~+~1 (Section~\ref{sec:build-ports}).  The port options set others for one distribution; for example, \texttt{./bld -bp 8080 -sp 8005 dist}.  The Tomcat is a new one, not the one in \texttt{tomcat/}, so nothing from development, such as logs or changes to its configuration, is in the zip file.
+
+\begin{warnbox}
+The zip file contains \texttt{application.ini}, as the WAR does.  Before giving it to anyone, make sure that the file has no passwords or keys they should not see.
+\end{warnbox}
+
 \section{Other Servlet Containers}
 \label{sec:deploy-other}
 

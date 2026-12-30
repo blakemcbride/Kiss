@@ -33,7 +33,7 @@ ul.mark-bullet {list-style-type: disc}
 <div class="chapter-level-extent" id="Browser-Distribution">
 <div class="nav-panel">
 <p>
-Next: <a href="Desktop-Application.html" accesskey="n" rel="next">Desktop Applications</a>, Previous: <a href="Split-System.html" accesskey="p" rel="prev">Split System</a>, Up: <a href="index.html" accesskey="u" rel="up">Kiss Getting Started Guide (December 12, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
+Next: <a href="Desktop-Application.html" accesskey="n" rel="next">Desktop Applications</a>, Previous: <a href="Split-System.html" accesskey="p" rel="prev">Split System</a>, Up: <a href="index.html" accesskey="u" rel="up">Kiss Getting Started Guide (December 30, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
 </div>
 <hr>
 
@@ -132,38 +132,17 @@ embedded Tomcat server.
 <div class="section-level-extent" id="Building-the-Distribution">
 <h3 class="section"><span>11.2 Building the Distribution<a class="copiable-link" href="#Building-the-Distribution"> &para;</a></span></h3>
 
-<ul class="mini-toc">
-<li><a href="#Step-1_003a-Build-the-Application" accesskey="1">Step 1: Build the Application</a></li>
-<li><a href="#Step-2_003a-Create-the-Distribution" accesskey="2">Step 2: Create the Distribution</a></li>
-</ul>
-<div class="subsection-level-extent" id="Step-1_003a-Build-the-Application">
-<h4 class="subsection"><span>11.2.1 Step 1: Build the Application<a class="copiable-link" href="#Step-1_003a-Build-the-Application"> &para;</a></span></h4>
-
 <div class="example">
-<pre class="example-preformatted">./bld build              [Linux / macOS]
+<pre class="example-preformatted">./bld dist               [Linux / macOS]
     or
-bld build                [Windows]
+bld dist                 [Windows]
 </pre></div>
 
-<p>This compiles the application and deploys it to the embedded Tomcat
-server.
+<p>This builds the application and creates <samp class="file">work/Kiss.zip</samp>, ready for
+distribution to end users.  To give it another name, override
+<code class="code">distName()</code> in <samp class="file">Tasks.java</samp>.  The name is that of both the zip
+file and the directory inside it.
 </p>
-</div>
-<div class="subsection-level-extent" id="Step-2_003a-Create-the-Distribution">
-<h4 class="subsection"><span>11.2.2 Step 2: Create the Distribution<a class="copiable-link" href="#Step-2_003a-Create-the-Distribution"> &para;</a></span></h4>
-
-<p>Run the distribution build script from the project root, passing the
-desired distribution name as an argument:
-</p>
-<div class="example">
-<pre class="example-preformatted">./build-dist MyApp
-</pre></div>
-
-<p>This creates <samp class="file">work/MyApp.zip</samp> ready for distribution to end users.
-The name argument determines both the zip filename and the directory
-name inside the zip.
-</p>
-</div>
 </div>
 <div class="section-level-extent" id="What-the-Distribution-Contains">
 <h3 class="section"><span>11.3 What the Distribution Contains<a class="copiable-link" href="#What-the-Distribution-Contains"> &para;</a></span></h3>
@@ -184,7 +163,7 @@ server, waits for it to be ready, and opens the default web browser.
 </p></dd>
 <dt><samp class="file">tomcat/</samp></dt>
 <dd><p>The embedded Tomcat server with the application pre-deployed in
-<samp class="file">tomcat/webapps/ROOT/</samp>.
+<samp class="file">tomcat/webapps/ROOT.war</samp>.
 </p></dd>
 </dl>
 
@@ -203,7 +182,9 @@ server, waits for it to be ready, and opens the default web browser.
 start.bat                [Windows]
 </pre></div>
 
-</li><li> The default web browser will open to <code class="code">http://localhost:8080</code>.
+</li><li> The default web browser will open to <code class="code">http://localhost:8001</code>, which
+is the port of the application&rsquo;s back end (<code class="code">portBase</code> + 1 in
+<samp class="file">Tasks.java</samp>).
 </li><li> To shut down the application, run:
 
 <div class="example">
@@ -222,7 +203,7 @@ stop.bat                 [Windows]
 <tbody><tr><td width="40%">Cross-platform from single package</td><td width="30%">Yes</td><td width="30%">No (build per OS)</td></tr>
 <tr><td width="40%">Dedicated application window</td><td width="30%">No (browser tab)</td><td width="30%">Yes</td></tr>
 <tr><td width="40%">Custom application menus</td><td width="30%">No</td><td width="30%">Yes</td></tr>
-<tr><td width="40%">Distribution size</td><td width="30%">~30 MB</td><td width="30%">~150 MB+ per OS</td></tr>
+<tr><td width="40%">Distribution size</td><td width="30%">~65 MB</td><td width="30%">~150 MB+ per OS</td></tr>
 <tr><td width="40%">Requires Java</td><td width="30%">Yes</td><td width="30%">Yes</td></tr>
 <tr><td width="40%">Requires Node.js / npm</td><td width="30%">No</td><td width="30%">Yes</td></tr>
 </tbody>
@@ -235,7 +216,7 @@ stop.bat                 [Windows]
 <hr>
 <div class="nav-panel">
 <p>
-Next: <a href="Desktop-Application.html">Desktop Applications</a>, Previous: <a href="Split-System.html">Split System</a>, Up: <a href="index.html">Kiss Getting Started Guide (December 12, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
+Next: <a href="Desktop-Application.html">Desktop Applications</a>, Previous: <a href="Split-System.html">Split System</a>, Up: <a href="index.html">Kiss Getting Started Guide (December 30, 2026)</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>]</p>
 </div>
 
 
