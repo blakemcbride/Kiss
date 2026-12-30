@@ -74,6 +74,7 @@ public class KissTasks {
     private static final String POM_END = "<!-- END GENERATED DEPENDENCIES -->";
 
     //  What the build put in the exploded directory and in the local tomcat
+    private static final String FRONTEND = "src/main/frontend";
     private static final String STAGED_FILES = BUILDDIR + "/staged-files";
     private static final String DEPLOYED_FILES = "tomcat/deployed-files";
 
@@ -221,12 +222,63 @@ public class KissTasks {
      * the front-end development server is not used.  Whatever the application has in src/main/frontend is still
      * part of it, and is served by Tomcat.
      * <br><br>
-     * By default, true if the application's src/main/frontend/index.html refers to the kiss directory.
+     * By default, true if the index.html of one of the {@link #frontendDirectories()} refers to the kiss directory.
      *
      * @return true if it does
      */
     protected boolean usesFrontend() {
-        return KissJar.indexUsesKiss();
+        for (String dir : frontendPaths())
+            if (KissJar.indexUsesKiss(dir))
+                return true;
+        return false;
+    }
+
+    /**
+     * Where the application's Kiss front ends are.  Each of these directories has its own index.html and
+     * SystemInfo.js, and Kiss's files are unpacked from Kiss.jar into each.  Everything else in
+     * src/main/frontend, such as a front end made with something other than Kiss, is served as it is.
+     * <br><br>
+     * The names are relative to src/main/frontend.  By default there is one, which is src/main/frontend itself,
+     * named by an empty string.
+     *
+     * @return the directories
+     */
+    protected String[] frontendDirectories() {
+        return new String[]{""};
+    }
+
+    /**
+     * Where the Kiss front ends are in what is built: each empty or ending with a slash.
+     */
+    private String[] frontendPrefixes() {
+        final String[] dirs = frontendDirectories();
+        final String[] prefixes = new String[dirs.length];
+        for (int i = 0; i < dirs.length; i++) {
+            final String dir = dirs[i].replaceAll("^/+|/+$", "");
+            if (!dir.isEmpty() && !exists(FRONTEND + "/" + dir + "/index.html"))
+                throw new RuntimeException("frontendDirectories() in Tasks.java names " + dir + ", but there is no "
+                        + FRONTEND + "/" + dir + "/index.html");
+            prefixes[i] = dir.isEmpty() ? "" : dir + "/";
+        }
+        return prefixes;
+    }
+
+    /**
+     * The source directories of the Kiss front ends.
+     */
+    private String[] frontendPaths() {
+        final String[] paths = frontendPrefixes();
+        for (int i = 0; i < paths.length; i++)
+            paths[i] = (FRONTEND + "/" + paths[i]).replaceAll("/$", "");
+        return paths;
+    }
+
+    /**
+     * Unpack what Kiss.jar has that must be on disk.
+     */
+    private void unpackKiss() {
+        if (!KissJar.isSource())
+            KissJar.unpack(usesFrontend() ? frontendPaths() : new String[0]);
     }
 
     /**
@@ -380,8 +432,7 @@ public class KissTasks {
      * Download needed foreign libraries, and unpack what Kiss.jar has that must be on disk
      */
     public void libs() {
-        if (!KissJar.isSource())
-            KissJar.unpack(usesFrontend());
+        unpackKiss();
         if (!usesBackend())
             return;
         downloadAll(foreignLibs);
@@ -509,7 +560,7 @@ public class KissTasks {
      */
     private void removeDeletedFromStage() {
         final Map<String, String> files = new TreeMap<>();
-        listFiles(files, "src/main/frontend", "", null);
+        listFiles(files, FRONTEND, "", null);
         if (usesBackend()) {
             listFiles(files, "src/main/backend", "WEB-INF/backend/", null);
             listFiles(files, LIBS, "WEB-INF/lib/", null);
@@ -538,7 +589,8 @@ public class KissTasks {
         listFiles(files, explodedDir, "", "WEB-INF/backend/");
         removeDeleted(root, DEPLOYED_FILES, files);
         copyTree(explodedDir, root);
-        stampSameOriginBackend(root);
+        for (String prefix : frontendPrefixes())
+            stampSameOriginBackend(root + "/" + prefix);
     }
 
     /**
@@ -557,10 +609,25 @@ public class KissTasks {
     }
 
     /**
+     * Check each index.html against this version of Kiss.
+     *
+     * @return what is wrong, or null
+     */
+    private String checkIndex() {
+        if (!KissJar.isSource())
+            for (String dir : frontendPaths()) {
+                final String problem = KissJar.checkIndex(dir);
+                if (problem != null)
+                    return problem;
+            }
+        return null;
+    }
+
+    /**
      * Tell the developer if the application's index.html will not work with this version of Kiss.
      */
     private void warnIndex() {
-        final String problem = KissJar.isSource() ? null : KissJar.checkIndex();
+        final String problem = checkIndex();
         if (problem != null)
             println("\n***** WARNING *****\n" + problem + "\n");
     }
@@ -580,10 +647,10 @@ public class KissTasks {
     public void buildSystem() {
         libs();
         if (!KissJar.isSource())
-            KissJar.removeStale();
+            KissJar.removeStale(frontendPrefixes());
         removeDeletedFromStage();
-        if (exists("src/main/frontend"))
-            copyTree("src/main/frontend", explodedDir);
+        if (exists(FRONTEND))
+            copyTree(FRONTEND, explodedDir);
         writeToFile(explodedDir + "/META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n");
         if (!usesBackend()) {
             afterStage(explodedDir);
@@ -621,14 +688,18 @@ public class KissTasks {
     public void war() {
         final boolean backend = usesBackend();
         buildSystem();
-        final String problem = KissJar.isSource() ? null : KissJar.checkIndex();
+        final String problem = checkIndex();
         if (problem != null)
             throw new RuntimeException(problem);
-        if (exists(explodedDir + "/index.html"))
-            stampVersion(explodedDir, backend);
-        if (!backend && !KissJar.setsBackendUrl())
-            println("\n***** WARNING *****\nSystemInfo.backendUrl is not set in src/main/frontend/SystemInfo.js, so the front end in\n"
-                    + "the war file will look for the back end at its own address.\n");
+        final String[] prefixes = frontendPrefixes();
+        for (String prefix : prefixes)
+            if (exists(explodedDir + "/" + prefix + "index.html"))
+                stampVersion(explodedDir + "/" + prefix, backend);
+        if (!backend)
+            for (String dir : frontendPaths())
+                if (!KissJar.setsBackendUrl(dir))
+                    println("\n***** WARNING *****\nSystemInfo.backendUrl is not set in " + dir + "/SystemInfo.js, so the front end in\n"
+                            + "the war file will look for the back end at its own address.\n");
         if (backend)
             stageWebXml("web-secure.xml");
         createJar(explodedDir, BUILDDIR + "/" + warName());
@@ -641,9 +712,10 @@ public class KissTasks {
         // subsequent 'develop' would silently run with production busting (stale ?ver,
         // double index.html load).  copyForce overwrites regardless of mtime.  Mirrors
         // the web.xml secure->jar->unsafe swap above.
-        for (String name : new String[]{"index.html", "SystemInfo.js"})
-            if (exists("src/main/frontend/" + name))
-                copyForce("src/main/frontend/" + name, explodedDir + "/" + name);
+        for (String prefix : prefixes)
+            for (String name : new String[]{prefix + "index.html", prefix + "SystemInfo.js"})
+                if (exists(FRONTEND + "/" + name))
+                    copyForce(FRONTEND + "/" + name, explodedDir + "/" + name);
     }
 
     private void deployWar() {
@@ -701,12 +773,12 @@ public class KissTasks {
         else
             runWait(true, "tomcat/bin/debug");
         if (frontend)
-            proc = runBackground("java -jar SimpleWebServer.jar -d src/main/frontend -p " + frontendPort);
+            proc = runBackground("java -jar SimpleWebServer.jar -d " + FRONTEND + " -p " + frontendPort);
         println("***** SERVER IS RUNNING *****");
         warnIndex();
         println("Server log can be viewed at " + cwd() + "/tomcat/logs/catalina.out or via the view-log command");
         if (frontend)
-            println("You can browse to http://localhost:" + frontendPort + "   (do not use port " + backendPort + ")");
+            showAddresses();
         else
             println("The backend is at http://localhost:" + backendPort);
         println("The app can also be debugged at port " + debugPort);
@@ -718,14 +790,24 @@ public class KissTasks {
     }
 
     /**
+     * Tell the developer the addresses to browse to.  Called when develop has started the front-end server.
+     * By default, it shows the address of each of the {@link #frontendDirectories()}.
+     */
+    protected void showAddresses() {
+        final String note = usesBackend() ? "   (do not use port " + backendPort + ")" : "";
+        for (String prefix : frontendPrefixes())
+            println("You can browse to http://localhost:" + frontendPort + (prefix.isEmpty() ? "" : "/" + prefix) + note);
+    }
+
+    /**
      * Run a front end that has no back end of its own.
      */
     private void developFrontend() {
         libs();
-        final Process proc = runBackground("java -jar SimpleWebServer.jar -d src/main/frontend -p " + frontendPort);
+        final Process proc = runBackground("java -jar SimpleWebServer.jar -d " + FRONTEND + " -p " + frontendPort);
         println("***** SERVER IS RUNNING *****");
         warnIndex();
-        println("You can browse to http://localhost:" + frontendPort);
+        showAddresses();
         println("The backend this front end uses must be running too");
         println("hit any key to stop the server");
         readChar();
@@ -775,9 +857,8 @@ public class KissTasks {
     public void startFrontend() {
         if (noFrontend())
             return;
-        if (!KissJar.isSource())
-            KissJar.unpack(usesFrontend());
-        runBackground("java -jar SimpleWebServer.jar -d src/main/frontend -p " + frontendPort);
+        unpackKiss();
+        runBackground("java -jar SimpleWebServer.jar -d " + FRONTEND + " -p " + frontendPort);
         println("To stop the frontend, type 'bld stop-frontend'");
     }
 
@@ -852,7 +933,8 @@ public class KissTasks {
         clean();
         if (!KissJar.isSource())
             KissJar.removeUnpacked();
-        rmRegex("src/main/frontend/lib", "jquery.*");
+        for (String dir : frontendPaths())
+            rmRegex(dir + "/lib", "jquery.*");
         delete(foreignLibs);
         rmTree("tomcat");
         rmRegex(".", "apache-tomcat-.*");

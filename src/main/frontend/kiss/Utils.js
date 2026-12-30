@@ -1295,7 +1295,7 @@ class Utils {
      */
     static useTaglessComponent(path) {
         const npath = path.charAt(0).toLowerCase() + path.substring(1) + '/' + path.charAt(0).toUpperCase() + path.substring(1);
-        getScript('/kiss/component/' + npath + '.js');
+        getScript('kiss/component/' + npath + '.js');
     }
 
     // internal

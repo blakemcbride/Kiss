@@ -55,7 +55,10 @@ for jar in $JARS; do
 	cp $jar "$APP/libs/"
 done
 cp work/Kiss.jar "$APP/libs/"
-cp bld bld.cmd build.xml SimpleWebServer.jar "$APP/"
+cp bld bld.cmd SimpleWebServer.jar "$APP/"
+if [ -f "$APP/build.xml" ]; then
+	cp build.xml "$APP/"
+fi
 
 echo
 echo "Kiss was: ${OLD:-not there}"

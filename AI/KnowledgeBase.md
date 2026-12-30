@@ -273,7 +273,9 @@ use it get the override. Other methods to override in `Tasks`:
 | `databaseDrivers(dep)` | all; to choose, call `postgresql(dep)`, `sqlite(dep)`, `sqlServer(dep)`, `oracle(dep)` |
 | `coreDependencies(dep)`, `testDependencies(dep)` | what Kiss needs; JUnit |
 | `pomLocalJars(pom, libPath)` | the jars shipped in `libs/` |
-| `usesFrontend()` | true if `src/main/frontend/index.html` refers to `kiss/`; if false (also when there is no `index.html`) the Kiss front end is not unpacked, `develop` runs only the back end, and `start-frontend`/`stop-frontend` do nothing. Other files in `src/main/frontend` are still in the WAR |
+| `frontendDirectories()` | `{""}`; the directories of the Kiss front ends, relative to `src/main/frontend` (see "Several Kiss Front Ends in One Project") |
+| `showAddresses()` | prints the address of each Kiss front end; called by `develop` |
+| `usesFrontend()` | true if the `index.html` of a front-end directory refers to `kiss/`; if false (also when there is no `index.html`) the Kiss front end is not unpacked, `develop` runs only the back end, and `start-frontend`/`stop-frontend` do nothing. Other files in `src/main/frontend` are still in the WAR |
 | `usesBackend()` | true if there is a `src/main/backend` directory; if false the application is only a front end (see "Several Front Ends on One Back End") |
 | `warName()` | `Kiss.war` |
 | `afterStage(dir)` | nothing; called when `work/exploded` has been filled |
@@ -346,6 +348,14 @@ Set `developmentBackendUrl` and `backendUrl` in its `SystemInfo.js`. If its prod
 `cors.allowed.origins` in the back end's `src/main/WEB-INF/web-secure.xml`; WARs on the same Tomcat as the back end are same-origin
 (`backendUrl = window.location.origin` when the back end is `ROOT`). A front-end-only WAR has no Java, so `SecurityHeadersFilter` does not
 run for it; the web server must add those headers.
+
+**Several Kiss Front Ends in One Project.** An application whose Kiss front end is not `src/main/frontend` itself, or that has several
+in one WAR, overrides `frontendDirectories()` in `Tasks.java`: `return new String[]{"", "admin"};` (`""` is `src/main/frontend`).
+Each directory has its own `index.html`, `SystemInfo.js`, `index.js`, and `routes.js`, and `bld` unpacks `kiss/` and `lib/` into each, checks its
+`index.html`, and stamps its `index.html` and `SystemInfo.js`. All else in `src/main/frontend` (e.g. a front end not made with Kiss) is
+served as is and not stamped. A named directory without an `index.html` is an error. Ignore the unpacked files of each directory in version
+control. The `index.js` of a front end in a subdirectory must take that subdirectory off the address of the page (`Utils.getAppUrl()`) to get
+the back end's. `AppState` is shared by all front ends of one origin, so in one browser tab they share a login.
 
 **Development port block.** All four development ports come from a single
 variable at the top of `Tasks.java` — `private static final int portBase = 8000;` —

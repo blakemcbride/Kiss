@@ -185,6 +185,11 @@ If `work/kiss.sha` does not match or is missing:
 If `src/main/frontend/index.html` does not refer to `kiss/` (Ownsona), or a `usesFrontend()`
 override returns false, the front-end files are not unpacked.
 
+`frontendDirectories()` names the directories that hold a Kiss front end. The default is
+`src/main/frontend` itself. YumYum2 has its Kiss front end in `admin`, beside two React ones,
+all in one WAR. Each directory gets its own copy, since pages load `kiss/` and `lib/` relative
+to their own address.
+
 ### 5.3 Staging `work/exploded`
 
 As `buildSystem()` now, except that Kiss.jar arrives with the rest of `libs`, only

@@ -14,7 +14,8 @@ import java.util.regex.Pattern;
  * What belongs to the application is what is in no version of Kiss, so it is given all of them.
  * <br><br>
  * Arguments: the application, a directory with all versions of Kiss's Tasks.java, one with all versions of
- * its index.html, and a directory for the results.  Run in the Kiss clone.  The application is not changed.
+ * its index.html, a directory for the results, and the directories of its Kiss front ends relative to
+ * src/main/frontend, "." being that directory itself.  Run in the Kiss clone.  The application is not changed.
  */
 public class Convert {
 
@@ -25,16 +26,17 @@ public class Convert {
     public static void main(String[] args) throws IOException {
         final Path app = Path.of(args[0]);
         final Path out = Path.of(args[3]);
-        tasks(read(app.resolve("src/main/precompiled/Tasks.java")), readAll(Path.of(args[1])), out);
-        final Path index = app.resolve("src/main/frontend/index.html");
-        if (Files.exists(index))
-            index(Files.readString(index), readAll(Path.of(args[2])), out);
+        final List<String> dirs = List.of(args).subList(4, args.length);
+        tasks(read(app.resolve("src/main/precompiled/Tasks.java")), readAll(Path.of(args[1])), dirs, out);
+        for (String dir : dirs)
+            index(app.resolve("src/main/frontend").resolve(dir).normalize().resolve("index.html"), readAll(Path.of(args[2])),
+                    out.resolve("frontend").resolve(dir).normalize());
     }
 
     /**
-     * Make the application's new Tasks.java: the usual one, with its port, database drivers, and libraries.
+     * Make the application's new Tasks.java: the usual one, with its port, database drivers, libraries, and front ends.
      */
-    private static void tasks(String old, List<String> versions, Path out) throws IOException {
+    private static void tasks(String old, List<String> versions, List<String> dirs, Path out) throws IOException {
         final Set<String> kissLines = new HashSet<>();
         final Set<String> kissLibraries = new HashSet<>();
         for (String version : versions)
@@ -93,6 +95,12 @@ public class Convert {
             text = text.substring(0, text.lastIndexOf('}'))
                     + "\n    /**\n     * The libraries this application needs that are kept in the libs directory.\n     */\n"
                     + "    @Override\n    protected void applicationLocalDependencies(LocalDependencies dep) {\n" + local + "    }\n}\n";
+        final List<String> names = dirs.stream().map(d -> d.equals(".") ? "" : d).toList();
+        if (!names.isEmpty() && !names.equals(List.of("")))
+            text = text.substring(0, text.lastIndexOf('}'))
+                    + "\n    /**\n     * Where the Kiss front ends of this application are, in src/main/frontend.\n     */\n"
+                    + "    @Override\n    protected String[] frontendDirectories() {\n        return new String[]{\""
+                    + String.join("\", \"", names) + "\"};\n    }\n}\n";
         Files.writeString(out.resolve("Tasks.java"), text);
         if (!left.isEmpty())
             Files.writeString(out.resolve("left"), String.join("\n", left) + "\n");
@@ -137,7 +145,9 @@ public class Convert {
     /**
      * Put the present startup script, and the settings it reads, in an index.html that has an earlier one.
      */
-    private static void index(String html, List<String> versions, Path out) throws IOException {
+    private static void index(Path file, List<String> versions, Path out) throws IOException {
+        final String html = Files.readString(file);
+        final String name = file.toString().substring(file.toString().lastIndexOf("src/main/frontend".replace("/", file.getFileSystem().getSeparator())));
         final String eol = html.contains("\r\n") ? "\r\n" : "\n";
         String text = html.replace("\r\n", "\n");
         final String kiss = read(Path.of("src/main/frontend/index.html"));
@@ -154,12 +164,12 @@ public class Convert {
                 comments.add(c.group());
         }
         if (mine.size() != 1 || now.size() != 1 || !mine.get(0).contains("kiss/bootstrap.js")) {
-            System.out.println("NOTE: index.html starts the front end in a way older than kiss/bootstrap.js.  It was not changed.");
+            System.out.println("NOTE: " + name + " starts the front end in a way older than kiss/bootstrap.js.  It was not changed.");
             System.out.println("      Compare it with the one in Kiss; this version of the front end may not work with it.");
             return;
         }
         if (!known) {
-            System.out.println("NOTE: the script in index.html was changed by the application, so it was not replaced.");
+            System.out.println("NOTE: the script in " + name + " was changed by the application, so it was not replaced.");
             return;
         }
         text = text.replace(mine.get(0), now.get(0));
@@ -172,11 +182,12 @@ public class Convert {
         text = text.replaceAll("<meta name=\"kiss-cache-control\" content=\"true\">([ \\t]*<!--.*?-->)?", "<meta name=\"app-mode\" content=\"production\">");
         text = text.replaceAll("<meta name=\"kiss-cache-control\" content=\"[^\"]*\">([ \\t]*<!--.*?-->)?", "<meta name=\"app-mode\" content=\"development\">");
         if (!text.contains("<meta name=\"app-version\"") || !text.contains("<meta name=\"app-mode\"")) {
-            System.out.println("NOTE: index.html lacks the app-version or app-mode setting, so its script was not replaced.");
+            System.out.println("NOTE: " + name + " lacks the app-version or app-mode setting, so its script was not replaced.");
             return;
         }
+        Files.createDirectories(out);
         Files.writeString(out.resolve("index.html"), text.replace("\n", eol));
-        System.out.println("index.html: startup script replaced with the present one");
+        System.out.println(name + ": startup script replaced with the present one");
     }
 
     private static String commentWith(String html, String word) {

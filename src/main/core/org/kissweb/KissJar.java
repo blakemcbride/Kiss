@@ -57,10 +57,10 @@ class KissJar {
     /**
      * Unpack the files of the jar, if that has not been done or the jar has changed.
      *
-     * @param frontend whether the application uses the Kiss front end
+     * @param dirs the directories of the application's Kiss front ends, none if it has none
      */
-    static void unpack(boolean frontend) {
-        final Map<String, byte[]> wanted = files(frontend);
+    static void unpack(String... dirs) {
+        final Map<String, byte[]> wanted = files(dirs);
         final String jarHash = hash(new File(JAR));
         final Map<String, String> have = new TreeMap<>();
         final String haveJar = readManifest(have);
@@ -151,8 +151,10 @@ class KissJar {
     /**
      * Remove what was built with another version of the jar.  File dates cannot tell: the old classes of the
      * application may be newer than its source and still not fit the new Kiss.
+     *
+     * @param prefixes where the Kiss front ends are in what is built, each empty or ending with a slash
      */
-    static void removeStale() {
+    static void removeStale(String... prefixes) {
         final String jarHash = hash(new File(JAR));
         final File staged = new File(STAGED);
         try {
@@ -166,8 +168,10 @@ class KissJar {
         final String root = "tomcat/webapps/ROOT/";
         rmTree(root + "WEB-INF/lib");
         rmTree(root + "WEB-INF/classes");
-        rmTree(root + "kiss");
-        rmTree(root + "lib");
+        for (String prefix : prefixes) {
+            rmTree(root + prefix + "kiss");
+            rmTree(root + prefix + "lib");
+        }
         write(staged, jarHash.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -196,30 +200,35 @@ class KissJar {
     }
 
     /**
-     * Does the application's index.html refer to the kiss directory?
+     * Does the index.html of a front end refer to the kiss directory?
+     *
+     * @param dir the directory of the front end
      */
-    static boolean indexUsesKiss() {
-        final File index = new File(FRONTEND + "index.html");
+    static boolean indexUsesKiss(String dir) {
+        final File index = new File(dir + "/index.html");
         return index.exists() && text(index).contains("kiss/");
     }
 
     /**
-     * Does the application's SystemInfo.js say where the back end is?  One without a SystemInfo.js does that
+     * Does the SystemInfo.js of a front end say where the back end is?  One without a SystemInfo.js does that
      * in a way of its own.
+     *
+     * @param dir the directory of the front end
      */
-    static boolean setsBackendUrl() {
-        final File info = new File(FRONTEND + "SystemInfo.js");
+    static boolean setsBackendUrl(String dir) {
+        final File info = new File(dir + "/SystemInfo.js");
         return !info.exists() || Pattern.compile("(?m)^\\s*SystemInfo\\.backendUrl\\s*=").matcher(text(info)).find();
     }
 
     /**
-     * Check the script in the application's index.html.  Kiss allows a browser to run only the script it was
+     * Check the script in the index.html of a front end.  Kiss allows a browser to run only the script it was
      * built with, so with any other the page is blank when Tomcat serves it.
      *
+     * @param dir the directory of the front end
      * @return what is wrong, or null
      */
-    static String checkIndex() {
-        final File index = new File(FRONTEND + "index.html");
+    static String checkIndex(String dir) {
+        final File index = new File(dir + "/index.html");
         if (!index.exists())
             return null;
         final File ini = new File("src/main/backend/application.ini");
@@ -251,16 +260,20 @@ class KissJar {
     /**
      * The files that are to be on disk, by path.
      */
-    private static Map<String, byte[]> files(boolean frontend) {
+    private static Map<String, byte[]> files(String... dirs) {
         final Map<String, byte[]> files = new TreeMap<>();
         try (JarFile jar = new JarFile(JAR)) {
             for (JarEntry e : Collections.list(jar.entries())) {
                 final String name = e.getName();
                 if (e.isDirectory() || name.contains(".."))
                     continue;
-                if (frontend && name.startsWith(ROOT + "frontend/"))
-                    files.put(FRONTEND + name.substring((ROOT + "frontend/").length()), read(jar, e));
-                else if (name.equals(ROOT + "KnowledgeBase.md"))
+                if (name.startsWith(ROOT + "frontend/")) {
+                    if (dirs.length > 0) {
+                        final byte[] data = read(jar, e);
+                        for (String dir : dirs)
+                            files.put(dir + "/" + name.substring((ROOT + "frontend/").length()), data);
+                    }
+                } else if (name.equals(ROOT + "KnowledgeBase.md"))
                     files.put("AI/KnowledgeBase.md", read(jar, e));
             }
         } catch (IOException e) {

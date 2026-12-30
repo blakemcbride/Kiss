@@ -83,6 +83,8 @@ The methods meant to be overridden are these:
 \texttt{applicationLocalDependencies} & JARs you keep in \texttt{libs/} yourself and compile against.  None by default. \\
 \texttt{databaseDrivers} & The database drivers to download.  All of them by default; to choose, call \texttt{postgresql}, \texttt{sqlite}, \texttt{sqlServer}, or \texttt{oracle}. \\
 \texttt{pomLocalJars} & Describes in \texttt{pom.xml} the JARs that are not downloaded (Section~\ref{sec:build-pom}). \\
+\texttt{frontendDirectories} & The directories of the Kiss front ends (Section~\ref{sec:build-frontend-directories}).  By default, \texttt{src/main/frontend} itself. \\
+\texttt{showAddresses} & Shows the addresses to browse to when \texttt{develop} has started.  By default, that of each Kiss front end. \\
 \texttt{usesFrontend} & Whether the application uses the Kiss front end (Section~\ref{sec:build-nofrontend}).  By default, if \texttt{index.html} refers to the \texttt{kiss} directory. \\
 \texttt{usesBackend} & Whether the application has a back end (Section~\ref{sec:build-frontends}).  By default, if there is a \texttt{src/main/backend} directory. \\
 \texttt{warName} & The file name of the WAR in \texttt{work/}.  \texttt{Kiss.war} by default. \\
@@ -108,7 +110,7 @@ The front end is a special case, because browsers, the development server, and y
 \end{itemize}
 
 \noindent
-They are build output, and the \texttt{.gitignore} of a new application excludes them from version control.  In a new application, and after a fresh checkout, they are missing until you run \texttt{bld}; any task that builds will do, and \texttt{./bld libs} is the shortest.
+(The front-end files go elsewhere if the application's Kiss front end is in another directory; see Section~\ref{sec:build-frontend-directories}.)  They are build output, and the \texttt{.gitignore} of a new application excludes them from version control.  In a new application, and after a fresh checkout, they are missing until you run \texttt{bld}; any task that builds will do, and \texttt{./bld libs} is the shortest.
 
 \begin{warnbox}
 Do not make lasting changes to the unpacked files.  Editing one to try something out is fine, and \texttt{bld} reminds you of it each time it runs.  But the change belongs in Kiss itself: the next version of \texttt{Kiss.jar} would replace the file, so \texttt{bld} refuses that version, naming the file, until you have dealt with it.  To undo a change, delete the file and run \texttt{bld}.  \texttt{./bld realclean} removes the unpacked files, but keeps any you have changed.
@@ -233,6 +235,32 @@ Front ends at the same address share browser storage.  If \texttt{SystemInfo.sta
 The security headers of Section~\ref{sec:security-headers} are sent by Java code in the back end.  A front-end-only WAR has none, so configure the web server in front of it to send them.
 \end{notebox}
 
+\section{Several Front Ends in One Project}
+\label{sec:build-frontend-directories}
+
+Front ends that are always released together with the back end can instead be in one project, and one WAR\index{frontendDirectories}.  Suppose the public pages of an application are made with another front-end framework, and its administration is a Kiss front end in \texttt{src/main/frontend/admin}, with the address \texttt{/admin/}.  Tell \texttt{bld} so in \texttt{Tasks.java}:
+
+\begin{lstlisting}[style=java]
+@Override
+protected String[] frontendDirectories() {
+    return new String[]{"admin"};
+}
+\end{lstlisting}
+
+\noindent
+The names are relative to \texttt{src/main/frontend}, and an empty string is that directory itself.  With two Kiss front ends, one at the root address, the list would be \texttt{\{"", "admin"\}}.  Each directory named has its own \texttt{index.html}, \texttt{SystemInfo.js}, \texttt{index.js}, \texttt{routes.js}, and screens.  \texttt{bld} unpacks the front-end framework into each of them, and \texttt{./bld war} stamps each so that browsers load the new version.  Whatever else is in \texttt{src/main/frontend} is served as it is; override \texttt{showAddresses} if \texttt{develop} should show those addresses too.
+
+Three things are left to you:
+
+\begin{itemize}
+  \item \textbf{Version control.}  The \texttt{.gitignore} of a new application excludes the unpacked files of \texttt{src/main/frontend} only.  Add the same lines for the other directories.
+  \item \textbf{The address of the back end.}  When Tomcat serves the page, \texttt{index.js} takes the address of the page for that of the back end.  For a front end in a subdirectory, remove the subdirectory from it, in both places \texttt{index.js} uses it:
+\begin{lstlisting}[style=javascript]
+let url = Utils.getAppUrl().replace(/\/admin$/, '');
+\end{lstlisting}
+  \item \textbf{Logins.}  The front ends share browser storage, so moving from one Kiss front end to another in the same browser tab keeps the login.
+\end{itemize}
+
 \section{IDE Integration via Ant (\texttt{build.xml})}
 \label{sec:build-ant}
 
@@ -240,7 +268,7 @@ Kiss includes an Ant build file, \texttt{build.xml}, in the project root.  Its s
 
 The targets in \texttt{build.xml} do not reimplement the build --- each one simply runs \texttt{bld} for the corresponding action.  IDE users get the standard Ant tool window with build, clean, test, and run targets, and those targets drive exactly the same code paths that running \texttt{bld} on the command line would.
 
-If you build only from the terminal you can ignore \texttt{build.xml} entirely; it exists for the convenience of IDE users.
+If you build only from the terminal you can ignore \texttt{build.xml} entirely; it exists for the convenience of IDE users.  You can also delete it from an application; \texttt{upgrade-kiss} updates it only where it exists.
 
 \section{Build Commands}
 \label{sec:build-commands}

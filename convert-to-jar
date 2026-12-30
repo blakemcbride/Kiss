@@ -49,18 +49,35 @@ if [ -n "$CHANGED" ]; then
 	exit 1
 fi
 
-# Without a front end, as KissTasks.usesFrontend() decides it, less of Kiss is needed.
-FRONTEND=
+# The Kiss front ends, relative to src/main/frontend.  Without one, as KissTasks.usesFrontend() decides it,
+# less of Kiss is needed.
+FRONTENDS=()
+COPIES=(.)    # where there is a copy of Kiss's front-end files
 if grep -qs 'kiss/' src/main/frontend/index.html; then
-	FRONTEND=1
+	FRONTENDS+=(.)
 fi
+while read -r f; do
+	d=${f#src/main/frontend/}
+	d=${d%/kiss/Utils.js}
+	COPIES+=("$d")
+	if grep -qs 'kiss/' "src/main/frontend/$d/index.html"; then
+		FRONTENDS+=("$d")
+	fi
+done < <(find src/main/frontend -mindepth 3 -path '*/kiss/Utils.js' 2>/dev/null | sort)
+FRONTEND=${#FRONTENDS[@]}
+[ "$FRONTEND" = 0 ] && FRONTEND=
 NEEDED=("$KISS/app-files/files" "$KISS/app-files/files-backend")
 [ -n "$FRONTEND" ] && NEEDED+=("$KISS/app-files/files-frontend")
 
 # What belongs to Kiss
-PATHS=(src/main/core src/main/frontend/kiss src/test/core/org/kissweb AI/KnowledgeBase.md)
-for f in "$KISS"/src/main/frontend/lib/*; do
-	PATHS+=("src/main/frontend/lib/${f##*/}")
+PATHS=(src/main/core src/test/core/org/kissweb AI/KnowledgeBase.md)
+for d in "${COPIES[@]}"; do
+	p=src/main/frontend/$d
+	p=${p%/.}
+	PATHS+=("$p/kiss")
+	for f in "$KISS"/src/main/frontend/lib/*; do
+		PATHS+=("$p/lib/${f##*/}")
+	done
 done
 HAVE=()
 for p in "${PATHS[@]}"; do
@@ -96,7 +113,7 @@ versions Tasks.java "$TMP/tasks"
 versions frontend/index.html "$TMP/index"
 mkdir "$TMP/out"
 echo
-(cd "$KISS" && java app-files/Convert.java "$APP" "$TMP/tasks" "$TMP/index" "$TMP/out") || exit 1
+(cd "$KISS" && java app-files/Convert.java "$APP" "$TMP/tasks" "$TMP/index" "$TMP/out" "${FRONTENDS[@]}") || exit 1
 
 # Other files of Kiss that are of no use in an application
 git -C "$KISS" log --all --format= --name-only --no-renames | sort -u |
@@ -120,11 +137,13 @@ touch "$TMP/remove" "$TMP/changed"
 
 if [ $VCS = git ]; then
 	git rm -r -q --ignore-unmatch -- "${HAVE[@]}"
-	if [ -n "$FRONTEND" ]; then
-		cat "$KISS/app-files/gitignore"
-	else
+	{
 		grep -v '^/src/main/frontend/' "$KISS/app-files/gitignore"
-	fi >> .gitignore
+		for d in "${FRONTENDS[@]}"; do
+			grep '^/src/main/frontend/' "$KISS/app-files/gitignore" |
+				if [ "$d" = . ]; then cat; else sed "s|^/src/main/frontend/|&$d/|"; fi
+		done
+	} >> .gitignore
 else
 	for p in "${HAVE[@]}"; do
 		if svn info "$p" >/dev/null 2>&1; then
@@ -137,11 +156,22 @@ else
 		[ -d "$dir" ] && svn propset -q svn:ignore "$( (svn propget svn:ignore "$dir" 2>/dev/null; printf '%s\n' "$@") | sed '/^$/d' | sort -u)" "$dir"
 	}
 	ignore src/main .kiss-manifest
-	if [ -n "$FRONTEND" ]; then
-		ignore src/main/frontend kiss
-		ignore src/main/frontend/lib ag-grid-community.min.noStyle.js ckeditor.js
+	for d in "${FRONTENDS[@]}"; do
+		p=src/main/frontend/$d/lib
+		if [ -d "$p" ] && [ -z "$(ls -A "$p")" ]; then
+			# bld makes it and realclean removes it
+			svn delete -q --force "$p"
+			ignore "src/main/frontend/$d" kiss lib
+		else
+			ignore "src/main/frontend/$d" kiss
+			ignore "$p" ag-grid-community.min.noStyle.js ckeditor.js
+		fi
+	done
+	if svn info AI >/dev/null 2>&1; then
+		ignore AI KnowledgeBase.md
+	else
+		ignore . AI
 	fi
-	ignore AI KnowledgeBase.md
 fi
 # Whatever of it was not under version control
 for p in "${HAVE[@]}"; do
@@ -166,8 +196,8 @@ if [ -f "$TMP/out/left" ]; then
 	cp src/main/precompiled/Tasks.java Tasks.java.old
 fi
 cp "$TMP/out/Tasks.java" src/main/precompiled/Tasks.java
-if [ -f "$TMP/out/index.html" ]; then
-	cp "$TMP/out/index.html" src/main/frontend/index.html
+if [ -d "$TMP/out/frontend" ]; then
+	cp -R "$TMP/out/frontend/." src/main/frontend/
 fi
 
 # A pom.xml that is an older one of Kiss is replaced; bld puts the dependencies of the application in it.

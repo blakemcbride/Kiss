@@ -138,3 +138,8 @@ Kiss change log
 
 - bld exits with status 1 when a task fails or does not exist. It used to exit with 0, so a script
   could not tell. See "Using bld in Scripts" in the book.
+
+- An application can have its Kiss front end in a subdirectory of src/main/frontend, or have several
+  Kiss front ends in one WAR, by overriding frontendDirectories() in Tasks.java. convert-to-jar
+  recognizes such applications. See "Several Front Ends in One Project" in the book.
+- upgrade-kiss no longer adds build.xml to an application that does not have it.

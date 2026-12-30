@@ -264,7 +264,7 @@ public void war() {
 \end{lstlisting}
 
 \noindent
-This mirrors the build's existing \texttt{web.xml} dance, where \texttt{web-secure.xml} is swapped in for the jar step and \texttt{web-unsafe.xml} is restored afterward (see Chapter~\ref{ch:deployment}).  In both cases the WAR captures the secure/production form, and the staged tree is restored to its safe development form so the next local build behaves correctly.
+An application with Kiss front ends in other directories (Section~\ref{sec:build-frontend-directories}) has each of them stamped and restored this way.  This mirrors the build's existing \texttt{web.xml} dance, where \texttt{web-secure.xml} is swapped in for the jar step and \texttt{web-unsafe.xml} is restored afterward (see Chapter~\ref{ch:deployment}).  In both cases the WAR captures the secure/production form, and the staged tree is restored to its safe development form so the next local build behaves correctly.
 
 \begin{warnbox}
 The restore after jarring is not optional.  Without it, the mtime-incremental \texttt{copyTree} leaves the production-stamped \texttt{index.html} and \texttt{SystemInfo.js} in \texttt{work/exploded}, and a subsequent \texttt{./bld develop} runs with production cache busting --- meaning your local edits may be served stale behind a frozen \texttt{?ver}.
