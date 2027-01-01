@@ -805,7 +805,16 @@ ExternalFile.setDirectoryMapper({ String table, String pk ->
 \end{lstlisting}
 
 \noindent
-Calling any other \texttt{ExternalFile} method before both are configured throws \texttt{IllegalStateException}. Nothing else about primary-key format, sharding, or table layout is assumed --- the directory mapper decides all of that, so an application with composite or non-numeric keys, or that wants deeper sharding as row counts grow (e.g. splitting on a key prefix), supplies its own mapping.
+Calling any other \texttt{ExternalFile} method before both are configured throws \texttt{IllegalStateException}. Nothing else about primary-key format, sharding, or table layout is assumed --- the directory mapper decides all of that, so an application with composite or non-numeric keys, or that wants deeper sharding as row counts grow (e.g. splitting on a key prefix), supplies its own mapping. Rows may share a directory.
+
+If a table's primary key is free text, such as a name or a code, also register the table once at startup, before it has any files:
+
+\begin{lstlisting}[style=groovy]
+ExternalFile.encodeKeysFor("part")
+\end{lstlisting}
+
+\noindent
+Without it, the files of row \texttt{A} cannot be told from those of row \texttt{A-B}, and a key that contains \texttt{/} does not work. With it, special characters in the key are encoded in the file name, and the directory mapper receives the encoded key. Integer keys and keys of a fixed length do not need it. It is not automatic because it changes file names: files already stored under keys with such characters would no longer be found.
 
 \subsection{Virtual Columns}
 \label{sec:file-external-virtual}

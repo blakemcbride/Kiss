@@ -45,9 +45,12 @@ import java.io.FileOutputStream;
 import java.io.FilenameFilter;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.util.HashMap;
@@ -125,6 +128,12 @@ public class ExternalFile {
      * is opt-in, and empty by default.
      */
     private static final Set<String> cascadeDeleteTables = ConcurrentHashMap.newKeySet();
+
+    /** Tables (lower-cased) whose keys are encoded in file names &mdash; see {@link #encodeKeysFor(String)}. */
+    private static final Set<String> encodedKeyTables = ConcurrentHashMap.newKeySet();
+
+    /** Longest encoded key put in a file name as it is; file systems limit a name to 255 bytes. */
+    private static final int MAX_ENCODED_KEY = 150;
 
     /** Utility class &mdash; not intended for instantiation. */
     private ExternalFile() {
@@ -286,23 +295,81 @@ public class ExternalFile {
         return makeExternalFilePath(field.tableName, primaryKey, field.fieldName, null, false, true);
     }
 
+    /**
+     * Makes a table whose primary key is free text (names, codes, e-mail addresses) safe to use
+     * with this class.  Call it once at application startup for each such table, before any file
+     * is stored for it.
+     * <br><br>
+     * A file is named by its row's key followed by "-field" and the extension.  Used as they are,
+     * keys that contain "-" or "." are ambiguous (A-B-picture.jpeg could be a file of row A or of
+     * row A-B, so deleting A would delete it), and ones that contain "/" are not file names at all.
+     * For a table named here, every character of the key other than an ASCII letter, digit or "_"
+     * is replaced by % and its UTF-8 bytes in hexadecimal, and a very long key is shortened and
+     * given a hash.  The directory mapper is passed the encoded key too, so it is always safe to
+     * use in a path.
+     * <br><br>
+     * It is not needed for integer keys, which it does not change, nor for keys that all have the
+     * same length.  It is not automatic because it changes the names of files: on a table that
+     * already has files whose keys contain such characters, those files would no longer be found
+     * unless they are renamed.  The names for all other tables are not affected.
+     * <br><br>
+     * Keys that differ only in upper and lower case are different files only where the file system
+     * says so; on Windows and macOS it normally does not.
+     *
+     * @param tableName the SQL table name (case-insensitive)
+     */
+    public static void encodeKeysFor(String tableName) {
+        if (tableName != null)
+            encodedKeyTables.add(tableName.toLowerCase());
+    }
+
+    /**
+     * The form of a primary key that is used in directory and file names.
+     */
+    private static String fileKey(String tableName, String primaryKey) {
+        if (!encodedKeyTables.contains(tableName.toLowerCase()))
+            return primaryKey;
+        if (primaryKey == null || primaryKey.isEmpty())
+            throw new IllegalArgumentException("A primary key is required for an external file of table \"" + tableName + "\".");
+        final byte[] utf8 = primaryKey.getBytes(StandardCharsets.UTF_8);
+        final StringBuilder sb = new StringBuilder();
+        for (byte b : utf8)
+            if (b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_')
+                sb.append((char) b);
+            else
+                sb.append(String.format("%%%02X", b & 0xFF));
+        if (sb.length() <= MAX_ENCODED_KEY)
+            return sb.toString();
+        //  "%%" cannot occur in an encoded key, so this cannot be mistaken for another one.
+        sb.setLength(MAX_ENCODED_KEY - 66);
+        sb.append("%%");
+        try {
+            for (byte b : MessageDigest.getInstance("SHA-256").digest(utf8))
+                sb.append(String.format("%02X", b & 0xFF));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);     //  every Java has SHA-256
+        }
+        return sb.toString();
+    }
+
     private static String makeExternalFilePath(String tableName, final String primaryKey, String fieldName, String extension, boolean create, boolean anyExtension) {
         tableName = tableName.toLowerCase();
+        final String key = fileKey(tableName, primaryKey);
         if (fieldName == null)
             fieldName = "";
         if (!fieldName.isEmpty() && fieldName.charAt(0) != '-')
             fieldName = "-" + fieldName;
         extension = fileExtension(extension);
-        final String dir = getExternalFileDir(tableName, primaryKey, create);
+        final String dir = getExternalFileDir(tableName, key, create);
         if (anyExtension) {
             final File parentDir = new File(dir);
-            final String fnamePrefix = primaryKey + fieldName + ".";
+            final String fnamePrefix = key + fieldName + ".";
             final File[] matches = parentDir.listFiles((FilenameFilter) (d, nm) -> nm.startsWith(fnamePrefix));
             if (matches != null && matches.length > 0)
                 return matches[0].getAbsolutePath();
             return null;
         } else
-            return dir + "/" + primaryKey + fieldName + extension;
+            return dir + "/" + key + fieldName + extension;
     }
 
     /**
@@ -311,7 +378,7 @@ public class ExternalFile {
      * with the application's directory mapper ({@link #setDirectoryMapper(BiFunction)}).
      *
      * @param tableName  the SQL table name (already lower-cased by the caller)
-     * @param primaryKey primary key value for the given table
+     * @param primaryKey primary key value for the given table, as returned by fileKey
      * @param create     if true, create the directory if it doesn't exist
      * @return the absolute directory path
      */
@@ -548,11 +615,12 @@ public class ExternalFile {
      * @return true if at least one external file exists for this row
      */
     public static boolean externalFileExists(final ExternalField field, String primaryKey) {
-        final String dirf = getExternalFileDir(field.tableName.toLowerCase(), primaryKey, false);
+        final String key = fileKey(field.tableName, primaryKey);
+        final String dirf = getExternalFileDir(field.tableName.toLowerCase(), key, false);
         final File directory = new File(dirf);
         if (!directory.exists() || !directory.isDirectory())
             return false;
-        final String[] matchingFiles = directory.list((dir, nm) -> nm.startsWith(primaryKey));
+        final String[] matchingFiles = directory.list((dir, nm) -> belongsTo(nm, key));
         return matchingFiles != null && matchingFiles.length > 0;
     }
 
@@ -579,33 +647,54 @@ public class ExternalFile {
      * @return true if a matching file exists, false otherwise
      */
     public static boolean anyStartsWith(final ExternalField field, final String primaryKey, String fieldName) {
-        final String dirName = getExternalFileDir(field.tableName.toLowerCase(), primaryKey, false);
+        final String key = fileKey(field.tableName, primaryKey);
+        final String dirName = getExternalFileDir(field.tableName.toLowerCase(), key, false);
         final File[] files = new File(dirName).listFiles();
         if (files != null) {
             if (fieldName == null)
                 fieldName = "";
             if (!fieldName.isEmpty() && fieldName.charAt(0) != '-')
                 fieldName = "-" + fieldName;
-            final String str = primaryKey + fieldName;
+            final String str = key + fieldName;
             for (File file : files)
-                if (file.getName().startsWith(str))
+                if (belongsTo(file.getName(), key) && file.getName().startsWith(str))
                     return true;
         }
         return false;
     }
 
     /**
-     * Deletes every file in the record's directory whose name starts with {@code primaryKey}
+     * Tells whether a file is one of a record's files.  File names are the primary key, then
+     * "-field" if there is a field name, then the extension, so the whole key must match and not
+     * just the start of the name:  keys that vary in length, such as plain integers, can share a
+     * directory, where 10-picture.jpeg is not a file of record 1.
+     *
+     * @param key the record's key as returned by fileKey
+     */
+    private static boolean belongsTo(String fileName, String key) {
+        if (!fileName.startsWith(key))
+            return false;
+        if (fileName.length() == key.length())
+            return true;
+        final char next = fileName.charAt(key.length());
+        return next == '-' || next == '.';
+    }
+
+    /**
+     * Deletes every file in the record's directory that belongs to {@code primaryKey}
      * &mdash; i.e. all fields/variants for that record, regardless of fictitious field name or
-     * extension.  Does not throw; individual deletion failures are silently ignored.
+     * extension.  Files of other records in the same directory are left alone, including those
+     * whose key merely starts with this one (1 and 10).  Free-text keys need
+     * {@link #encodeKeysFor(String)} for that.  Individual deletion failures are silently ignored.
      *
      * @param tableName  the SQL table name
      * @param primaryKey primary key value for the given table
      */
     public static void deleteAllExternalFiles(final String tableName, final String primaryKey) {
-        final String dir = getExternalFileDir(tableName.toLowerCase(), primaryKey, false);
+        final String key = fileKey(tableName, primaryKey);
+        final String dir = getExternalFileDir(tableName.toLowerCase(), key, false);
         (new File(dir)).listFiles((dir1, nm) -> {
-            if (nm.startsWith(primaryKey))
+            if (belongsTo(nm, key))
                 (new File(dir1, nm)).delete();
             return false;
         });

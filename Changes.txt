@@ -148,3 +148,10 @@ Kiss change log
   computer that has only Java. It replaces the build-dist script, which no longer worked because it
   used port 8080, and packaged the development version. Delete build-dist from existing
   applications. See "A Distribution That Needs Only Java" in the deployment chapter of the book.
+
+- ExternalFile recognizes a row's files by its whole key. It used to go by names that start with the key,
+  so with integer keys sharing a directory, deleting row 1 also deleted the files of rows 10 to 19.
+  Keys of a fixed length were not affected.
+- ExternalFile.encodeKeysFor(table) is new. Call it at startup for a table whose primary key is free text,
+  so that keys containing "-", "." or "/" work and are not confused with each other. File names for
+  all other tables are unchanged. See "Configuration" under external files in the book.

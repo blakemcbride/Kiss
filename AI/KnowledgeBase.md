@@ -2330,6 +2330,14 @@ ExternalFile.setDirectoryMapper((tableName, primaryKey) -> myApp.shardPath(table
   returns the directory (relative to the root) where that row's file(s) live. This is the seam
   that keeps the class free of any primary-key-format assumption; an application with a composite
   or non-numeric key, or that wants a different sharding depth, supplies its own mapping.
+  Rows may share a directory: a row's files are recognized by its whole key (followed by `-`, `.` or
+  the end of the name), so integer keys of different lengths, such as 1 and 10, do not collide.
+- `encodeKeysFor(String tableName)` — call once at startup for every table whose key is free text, before
+  it has any files. Otherwise key `A` also claims the files of key `A-B` or `A.B`, and a key with `/` does
+  not work. It percent-encodes everything but ASCII letters, digits and `_` in the file name, and the
+  directory mapper gets the encoded key. Not needed for integer or fixed-length keys. It is opt-in
+  because it changes file names: turning it on for a table that already has files whose keys contain such
+  characters loses track of them.
 - Calling any other method before both are configured throws `IllegalStateException` naming which
   one is missing.
 
